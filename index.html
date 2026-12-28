@@ -79,8 +79,10 @@
   #jumpBtn:active, #jumpBtn.down { background: rgba(255, 120, 60, 0.7); transform: scale(0.94); }
   #fxToggle { position: fixed; right: 10px; top: 10px; z-index: 6; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(255, 190, 120, 0.3);
               background: rgba(30, 22, 30, 0.65); color: #ffcf7a; font: 700 12px system-ui, sans-serif; letter-spacing: 0.08em; }
-  body.touch-mode .fx { display: none; top: 48px; right: 10px; }
-  body.touch-mode.fx-open .fx { display: block; }
+  .fx { display: none; top: 52px; } body.fx-open .fx { display: block; }
+  #fxToggle { display: block; }
+  .card { transition: opacity 0.8s; } body.in-game .card { opacity: 0; pointer-events: none; }
+  .hint { top: auto; bottom: 14px; transition: opacity 0.8s; } body.hint-off .hint { opacity: 0; }
   body.touch-mode .card { left: 10px; right: auto; top: 10px; bottom: auto; max-width: 62vw; padding: 8px 12px; }
   body.touch-mode .card p { display: none; }
   body.touch-mode .card2 { display: none; }
@@ -96,7 +98,7 @@
 <div class="hint"><span class="keys"><b>WASD / arrows</b> walk · <b>Shift</b> run · <b>Space</b> jump · drag to orbit · <b>Click</b> to look with the mouse (Esc frees it) · <b>E</b> grab / jail / pickpocket / unlock · <b>Q</b> drop · <b>C</b> switch</span><span class="tap">Push the stick a little to walk, all the way to run · drag the scene to look around</span></div>
 <div id="stick" class="touch" aria-label="Movement joystick"><div class="ring"></div><div id="knob"></div></div>
 <button id="jumpBtn" class="touch" aria-label="Jump">JUMP</button>
-<button id="fxToggle" class="touch" aria-expanded="false">⚙ EFFECTS</button>
+<button id="fxToggle" aria-expanded="false" title="Rendering settings">⚙ EFFECTS</button>
 <button id="switchBtn" aria-label="Switch character">SWITCH TO DEX</button>
 <div id="lobby"><div class="box">
   <h1>UNCLE PATROL</h1><div class="sub">Museum night — LAN party</div>
@@ -1607,6 +1609,10 @@ const touch = { x: 0, y: 0, mag: 0, active: false, id: null };
   stick.addEventListener('pointerup', release); stick.addEventListener('pointercancel', release); stick.addEventListener('lostpointercapture', release);
   jumpBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); jumpQueued = true; jumpBtn.classList.add('down'); if (navigator.vibrate) navigator.vibrate(12); });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) jumpBtn.addEventListener(ev, () => jumpBtn.classList.remove('down'));
+  // the intro cards fade once you've had a look; the key hint fades too (H brings it back)
+  setTimeout(() => document.body.classList.add('in-game'), 7000);
+  setTimeout(() => document.body.classList.add('hint-off'), 20000);
+  addEventListener('keydown', e => { if (e.code === 'KeyH' && !e.repeat && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) document.body.classList.toggle('hint-off'); });
   fxBtn.addEventListener('click', () => { const open = document.body.classList.toggle('fx-open'); fxBtn.setAttribute('aria-expanded', open); });
   for (const el of [stick, jumpBtn]) el.addEventListener('contextmenu', e => e.preventDefault());
 }
@@ -2330,7 +2336,7 @@ function losClear(ax, az, bx, bz) {
   }
   return true;
 }
-function aiReset(U) { U.ai = { mode: 'patrol', path: null, pathGoal: null, repath: 0, goal: null, tgt: null, sus: new Map(), air: new Map(), percT: rand() * 0.2, lostT: 0, seen: new THREE.Vector3(), wait: 0, stuckT: 0, last: U.phys.pos.clone(), grabCd: 0, hunch: 25 + rand() * 25 }; }
+function aiReset(U) { U.ai = { mode: 'patrol', path: null, pathGoal: null, repath: 0, goal: null, tgt: null, sus: new Map(), air: new Map(), percT: rand() * 0.2, lostT: 0, seen: new THREE.Vector3(), wait: 0, stuckT: 0, last: U.phys.pos.clone(), grabCd: 0, hunch: 60 + rand() * 40, behind: new Map() }; }
 function aiSees(P, b, range) {
   const dx = b.pos.x - P.pos.x, dz = b.pos.z - P.pos.z, d = Math.hypot(dx, dz);
   if (d > range) return false;
@@ -2356,7 +2362,11 @@ function aiPerceive(U, dtp) {
     const air = !b.onGround, jumped = air && !a.air.get(b); a.air.set(b, air);
     if (d > 11) continue;
     let g = 0;
-    if (myKey && d < 1.4 && Math.abs(wrapA(Math.atan2(dx, dz) - P.yaw)) > 1.9) g += 0.7 * dtp;          // a hand near his pocket
+    // a hand near his pocket: only someone who LINGERS close behind him (not a visitor walking or panicking past)
+    const spB = Math.hypot(b.vel.x, b.vel.z);
+    if (myKey && !PANIC_NOW && d < 1.4 && spB < 1.0 && Math.abs(wrapA(Math.atan2(dx, dz) - P.yaw)) > 1.9) {
+      const tb = (a.behind.get(b) || 0) + dtp; a.behind.set(b, tb); if (tb > 1.2) g += 0.7 * dtp;
+    } else a.behind.delete(b);
     if (aiSees(P, b, 11)) {
       const sp = Math.hypot(b.vel.x, b.vel.z), dg = Math.hypot(b.pos.x - JAIL.doorX, b.pos.z - JAIL.z0);
       if (sp > 2.05 && !PANIC_NOW && !(p.a && p.a.state === 'escape')) g += 1.2 * dtp;               // nobody runs in a museum
@@ -2367,7 +2377,7 @@ function aiPerceive(U, dtp) {
     }
     if (g > 0) a.sus.set(b, (a.sus.get(b) || 0) + g);
   }
-  for (const [b, v] of a.sus) { const nv = v - 0.07 * dtp; if (nv <= 0 || b.jailed) a.sus.delete(b); else a.sus.set(b, nv); }
+  for (const [b, v] of a.sus) { const nv = v - 0.12 * dtp; if (nv <= 0 || b.jailed) a.sus.delete(b); else a.sus.set(b, nv); }
 }
 function aiGuardian() {
   let best = null, bd = 1e9;
@@ -2421,8 +2431,9 @@ function aiUncle(A, dt, t) {
     return;
   }
   if ((a.hunch -= dt) <= 0) {                                              // 4. a hunch: question someone nearby
-    a.hunch = 30 + rand() * 30;
-    if (rand() < 0.45) { const cand = people.filter(p => !p.body.jailed && !p.body.carried && !p.body.sitting && aiSees(P, p.body, 6)); if (cand.length) a.sus.set(cand[(rand() * cand.length) | 0].body, 1.05); }
+    a.hunch = 45 + rand() * 35;
+    // rarely acts on a hunch, and only about someone who already looked a bit off (never a totally random visitor)
+    if (rand() < 0.25) { const cand = people.filter(p => !p.body.jailed && !p.body.carried && !p.body.sitting && (a.sus.get(p.body) || 0) > 0.3 && aiSees(P, p.body, 6)); if (cand.length) a.sus.set(cand[(rand() * cand.length) | 0].body, 1.05); }
   }
   a.mode = 'patrol';                                                       // 5. patrol, pause, look around
   if (a.wait > 0) { a.wait -= dt; P.wishSpeed = 0; P.wish.set(0, 0, 0); P.face += Math.sin(t * 1.3 + U.i * 2) * dt * 1.2; return; }
@@ -2971,13 +2982,13 @@ renderer.setAnimationLoop(() => {
   const myUnit = controlled.isUncle ? unitOf(controlled) : null;
   const focus = myUnit ? myUnit.rp : myAgent ? myAgent.pos : dexPos;
   // follow camera: focus on the character, place the camera behind/above by (yaw, pitch, dist), never through walls
-  camGoal.set(focus.x, (myAgent ? 0 : focus.y) + (controlled.isUncle ? 0.95 : 1.1), focus.z);
+  camGoal.set(focus.x, (myAgent ? 0 : focus.y) + (controlled.isUncle ? 0.95 : 1.95), focus.z);
   if (window.__camFocus) camGoal.copy(window.__camFocus);           // dev: look at something else
   CAM.focus.lerp(camGoal, 1 - Math.exp(-14 * dt));
   controls.target.copy(CAM.focus);
   if (!window.__freeCam) {
     const cp = Math.cos(CAM.pitch), dirx = Math.sin(CAM.yaw) * cp, diry = Math.sin(CAM.pitch), dirz = Math.cos(CAM.yaw) * cp;
-    let d = CAM.dist;
+    let d = CAM.dist + (controlled.isUncle ? 0 : 0.9);              // boys: sit further back, over the afro
     const blocked = (x, z) => TALL.some(o => Math.abs(x - o.x) < o.hw + 0.18 && Math.abs(z - o.z) < o.hd + 0.18) || TALL_C.some(c => (x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + 0.18) ** 2);
     for (let k = 1, n = Math.ceil(d / 0.06); k <= n; k++) { const f = k / n * d; if (blocked(CAM.focus.x + dirx * f, CAM.focus.z + dirz * f) || CAM.focus.y + diry * f > ROOM.h - 0.25) { d = Math.max(0.35, f - 0.12); break; } }
     camera.position.set(CAM.focus.x + dirx * d, Math.max(0.3, CAM.focus.y + diry * d), CAM.focus.z + dirz * d);
