@@ -1,0 +1,5 @@
+# abandoned first prototype (kept on disk, not part of the game)
+game/
+node_modules/
+.DS_Store
+Thumbs.db

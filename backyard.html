@@ -1,0 +1,1385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Uncle Bobo — NPC Showcase</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1d1a26; overflow: hidden; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #fff4e6; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  .card { position: fixed; left: 24px; bottom: 24px; max-width: 360px; padding: 16px 18px; background: rgba(30, 22, 30, 0.6); border: 1px solid rgba(255, 190, 120, 0.25); border-radius: 14px; backdrop-filter: blur(6px); }
+  .card h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.01em; color: #ffcf7a; }
+  .card .role { margin: 2px 0 10px; font-size: 12px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: #ffb2a0; }
+  .card p { margin: 0; font-size: 14px; line-height: 1.5; color: #f3e6d6; }
+  .card .quote { margin-top: 10px; font-style: italic; color: #ffd9a0; }
+  .fx { position: fixed; right: 20px; top: 20px; padding: 12px 14px; background: rgba(30, 22, 30, 0.6); border: 1px solid rgba(255, 190, 120, 0.2); border-radius: 12px; backdrop-filter: blur(6px); font-size: 13px; }
+  .fx h2 { margin: 0 0 8px; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: #ffb2a0; font-weight: 700; }
+  .fx label { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; user-select: none; color: #f3e6d6; }
+  .fx input { accent-color: #ff9d4d; cursor: pointer; }
+  .fx hr { border: 0; border-top: 1px solid rgba(255,255,255,0.1); margin: 6px 0; }
+  .card2 { left: auto; right: 24px; bottom: 24px; max-width: 300px; border-color: rgba(170, 90, 255, 0.45); }
+  .card2 h1 { color: #ffe21a; } .card2 .role { color: #c49aff; }
+  #switchBtn { position: fixed; left: 50%; top: 46px; transform: translateX(-50%); z-index: 6; padding: 9px 16px; border-radius: 999px; cursor: pointer;
+               border: 1px solid rgba(255, 226, 26, 0.55); background: rgba(70, 20, 130, 0.7); color: #ffe21a; font: 800 12px system-ui, sans-serif; letter-spacing: 0.1em; backdrop-filter: blur(6px); }
+  #switchBtn:hover { background: rgba(110, 40, 190, 0.85); }
+  body.playing-dex #switchBtn { border-color: rgba(255, 190, 120, 0.55); background: rgba(90, 40, 20, 0.7); color: #ffcf7a; }
+  body.touch-mode #switchBtn { top: auto; bottom: max(140px, env(safe-area-inset-bottom)); left: auto; right: max(20px, env(safe-area-inset-right)); transform: none; }
+  .hint { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); font-size: 12px; color: rgba(255, 240, 225, 0.6); pointer-events: none; }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #1d1a26; font-size: 15px; font-weight: 700; letter-spacing: 0.14em; color: #ffcf7a; transition: opacity 0.6s; }
+  /* touch controls */
+  .touch { display: none; }
+  body.touch-mode .touch { display: block; }
+  body.touch-mode .hint .keys { display: none; }
+  body:not(.touch-mode) .hint .tap { display: none; }
+  #stick { position: fixed; left: max(22px, env(safe-area-inset-left)); bottom: max(26px, env(safe-area-inset-bottom)); width: 132px; height: 132px; border-radius: 50%;
+           background: radial-gradient(circle, rgba(255,255,255,0.10), rgba(255,255,255,0.04)); border: 2px solid rgba(255, 220, 180, 0.35); touch-action: none; z-index: 5; }
+  #stick .ring { position: absolute; inset: 14%; border-radius: 50%; border: 1px dashed rgba(255, 200, 150, 0.35); pointer-events: none; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; pointer-events: none;
+          background: radial-gradient(circle at 35% 30%, #ffe3b8, #ff9d4d); box-shadow: 0 4px 14px rgba(0,0,0,0.35); transition: background 0.15s; }
+  #stick.running #knob { background: radial-gradient(circle at 35% 30%, #ffd0c0, #ff5a3c); }
+  #jumpBtn { position: fixed; right: max(26px, env(safe-area-inset-right)); bottom: max(40px, env(safe-area-inset-bottom)); width: 84px; height: 84px; border-radius: 50%;
+             border: 2px solid rgba(255, 220, 180, 0.45); background: rgba(255, 157, 77, 0.35); color: #fff4e6; font: 700 15px system-ui, sans-serif; letter-spacing: 0.06em;
+             touch-action: none; user-select: none; -webkit-user-select: none; z-index: 5; }
+  #jumpBtn:active, #jumpBtn.down { background: rgba(255, 120, 60, 0.7); transform: scale(0.94); }
+  #fxToggle { position: fixed; right: 10px; top: 10px; z-index: 6; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(255, 190, 120, 0.3);
+              background: rgba(30, 22, 30, 0.65); color: #ffcf7a; font: 700 12px system-ui, sans-serif; letter-spacing: 0.08em; }
+  body.touch-mode .fx { display: none; top: 48px; right: 10px; }
+  body.touch-mode.fx-open .fx { display: block; }
+  body.touch-mode .card { left: 10px; right: auto; top: 10px; bottom: auto; max-width: 62vw; padding: 8px 12px; }
+  body.touch-mode .card p { display: none; }
+  body.touch-mode .card2 { display: none; }
+  body.touch-mode .card h1 { font-size: 18px; }
+  body.touch-mode .card .role { margin: 0; font-size: 10px; }
+  body.touch-mode .hint { top: auto; bottom: 178px; width: 90vw; text-align: center; }
+  @media (max-width: 760px) { .card2 { display: none; } .card { left: 10px; right: 10px; bottom: 10px; max-width: none; padding: 12px 14px; } .card h1 { font-size: 20px; } .card p:not(.quote) { display: none; } .fx { right: 10px; top: 40px; padding: 8px 10px; font-size: 11.5px; } .fx label { padding: 1px 0; } }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="loading">FIRING UP THE GRILL…</div>
+<div class="hint"><span class="keys"><b>WASD / arrows</b> walk · <b>Shift</b> run · <b>Space</b> jump · drag to orbit · <b>C</b> switch character · bump into each other or the grill</span><span class="tap">Push the stick a little to walk, all the way to run · drag the scene to look around</span></div>
+<div id="stick" class="touch" aria-label="Movement joystick"><div class="ring"></div><div id="knob"></div></div>
+<button id="jumpBtn" class="touch" aria-label="Jump">JUMP</button>
+<button id="fxToggle" class="touch" aria-expanded="false">⚙ EFFECTS</button>
+<button id="switchBtn" aria-label="Switch character">SWITCH TO DEX</button>
+<div class="card">
+  <h1>Uncle Bobo</h1>
+  <div class="role">Backyard Grill Master · NPC</div>
+  <p>Self-declared “sausage whisperer”. He has worn the same tank top to every family BBQ since 1998, and it has been losing the fight with his belly since 1999. He gives life advice nobody asked for and burns exactly one sausage per batch on purpose. “For flavour.”</p>
+  <p class="quote">“Back in my day, we didn't have fancy shaders. We had <i>charcoal</i>.”</p>
+</div>
+<div class="card card2">
+  <h1>Disco Dex</h1>
+  <div class="role">Bobo's Nephew · NPC</div>
+  <p>Hasn't taken the headphones out since 2019 — except he isn't wearing any. The beat is in his heart. His afro has its own postcode (the comb lives there too) and the purple tracksuit glows in the dark (allegedly).</p>
+  <p class="quote">“Uncle, your sausages are burning. That one's on purpose? Respect.”</p>
+</div>
+<div class="fx" id="fx">
+  <h2>Rendering</h2>
+  <label><input type="checkbox" data-fx="noise" checked> Procedural noise displacement</label>
+  <label><input type="checkbox" data-fx="normal" checked> Normal mapping</label>
+  <label><input type="checkbox" data-fx="rough" checked> Roughness maps</label>
+  <label><input type="checkbox" data-fx="ao" checked> Ambient occlusion</label>
+  <label><input type="checkbox" data-fx="shadow" checked> Soft directional shadows</label>
+  <label><input type="checkbox" data-fx="sss" checked> Subsurface scattering</label>
+  <label><input type="checkbox" data-fx="refl" checked> Planar reflection</label>
+  <label><input type="checkbox" data-fx="rim" checked> Fresnel rim light</label>
+  <label><input type="checkbox" data-fx="fog" checked> Volumetric fog / smoke</label>
+  <hr>
+  <label><input type="checkbox" data-fx="spin"> Auto-rotate camera</label>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { Reflector } from 'three/addons/objects/Reflector.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+/* ------------------------------------------------------------------ *
+ *  Procedural noise (seeded improved Perlin, 3D) + fBm
+ * ------------------------------------------------------------------ */
+function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const rand = mulberry32(7);
+const P = new Uint8Array(512);
+{ const p = [...Array(256).keys()]; for (let i = 255; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; } for (let i = 0; i < 512; i++) P[i] = p[i & 255]; }
+const fade = t => t * t * t * (t * (t * 6 - 15) + 10);
+const lerp = (a, b, t) => a + (b - a) * t;
+function grad(h, x, y, z) { h &= 15; const u = h < 8 ? x : y, v = h < 4 ? y : (h === 12 || h === 14 ? x : z); return ((h & 1) ? -u : u) + ((h & 2) ? -v : v); }
+function noise3(x, y, z) {
+  const X = Math.floor(x) & 255, Y = Math.floor(y) & 255, Z = Math.floor(z) & 255;
+  x -= Math.floor(x); y -= Math.floor(y); z -= Math.floor(z);
+  const u = fade(x), v = fade(y), w = fade(z);
+  const A = P[X] + Y, AA = P[A] + Z, AB = P[A + 1] + Z, B = P[X + 1] + Y, BA = P[B] + Z, BB = P[B + 1] + Z;
+  return lerp(lerp(lerp(grad(P[AA], x, y, z), grad(P[BA], x - 1, y, z), u), lerp(grad(P[AB], x, y - 1, z), grad(P[BB], x - 1, y - 1, z), u), v),
+              lerp(lerp(grad(P[AA + 1], x, y, z - 1), grad(P[BA + 1], x - 1, y, z - 1), u), lerp(grad(P[AB + 1], x, y - 1, z - 1), grad(P[BB + 1], x - 1, y - 1, z - 1), u), v), w);
+}
+function fbm(x, y, z, oct = 4) { let s = 0, a = 0.5, f = 1; for (let i = 0; i < oct; i++) { s += a * noise3(x * f, y * f, z * f); f *= 2.02; a *= 0.5; } return s; }
+const TAU = Math.PI * 2;
+// sample on a torus so textures tile seamlessly around U
+function wrapN(u, v, fu, fv, oct = 4, off = 0) { const r = fu / TAU; return fbm(Math.cos(TAU * u) * r + off, Math.sin(TAU * u) * r, v * fv + off * 0.37, oct); }
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+/* ------------------------------------------------------------------ *
+ *  Procedural PBR texture sets: normal map + ORM (AO in R, roughness in G) + optional colour
+ * ------------------------------------------------------------------ */
+function makeSurface({ size = 512, height, rough = [0.5, 0.9], roughFn = null, normalStrength = 4, ao = 0.6, color = null }) {
+  const N = size * size, H = new Float32Array(N);
+  let mn = Infinity, mx = -Infinity;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const h = height(x / size, 1 - y / size); H[y * size + x] = h; if (h < mn) mn = h; if (h > mx) mx = h; }
+  for (let i = 0; i < N; i++) H[i] = (H[i] - mn) / (mx - mn || 1);
+  const mk = () => { const c = document.createElement('canvas'); c.width = c.height = size; const ctx = c.getContext('2d'); return [c, ctx, ctx.createImageData(size, size)]; };
+  const [nc, nctx, nimg] = mk(), [oc, octx, oimg] = mk();
+  let cc, cctx, cimg; if (color) [cc, cctx, cimg] = mk();
+  const at = (x, y) => H[((y + size) % size) * size + ((x + size) % size)];
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const i = y * size + x, h = H[i], o = i * 4;
+    const dx = (at(x + 1, y) - at(x - 1, y)) * normalStrength, dy = (at(x, y + 1) - at(x, y - 1)) * normalStrength;
+    let nx = -dx, ny = dy, nz = 1; const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
+    nimg.data[o] = (nx * 0.5 + 0.5) * 255; nimg.data[o + 1] = (ny * 0.5 + 0.5) * 255; nimg.data[o + 2] = (nz * 0.5 + 0.5) * 255; nimg.data[o + 3] = 255;
+    const blur = (at(x - 3, y) + at(x + 3, y) + at(x, y - 3) + at(x, y + 3)) * 0.25;
+    const occ = Math.min(1, Math.max(0, 1 - ao * Math.pow(1 - h, 1.6) - Math.max(0, blur - h) * 2.5 * ao));
+    const u = x / size, v = 1 - y / size;
+    const r = roughFn ? roughFn(u, v, h) : lerp(rough[1], rough[0], h);
+    oimg.data[o] = occ * 255; oimg.data[o + 1] = Math.min(1, Math.max(0.03, r)) * 255; oimg.data[o + 2] = 0; oimg.data[o + 3] = 255;
+    if (color) { const c = color(u, v, h); cimg.data[o] = c[0]; cimg.data[o + 1] = c[1]; cimg.data[o + 2] = c[2]; cimg.data[o + 3] = 255; }
+  }
+  nctx.putImageData(nimg, 0, 0); octx.putImageData(oimg, 0, 0); if (color) cctx.putImageData(cimg, 0, 0);
+  const tex = (c, srgb) => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  return { normal: tex(nc), orm: tex(oc), color: color ? tex(cc, true) : null };
+}
+
+const SURF = {
+  // skin: soft pores + faint creases, slightly shinier on the high points
+  skin: makeSurface({
+    size: 1024, normalStrength: 2.6, ao: 0.4,
+    height: (u, v) => 0.6 * wrapN(u, v, 10, 10, 4) + 0.05 * Math.abs(Math.sin(v * 60 + wrapN(u, v, 5, 5, 2, 3) * 8)) - 0.3 * smooth(-0.28, -0.48, wrapN(u, v, 170, 170, 1, 7)),
+    roughFn: (u, v, h) => 0.38 + 0.22 * (1 - h) + 0.08 * wrapN(u, v, 18, 18, 2, 11),
+  }),
+  // bald scalp: same skin but polished
+  scalp: makeSurface({
+    size: 1024, normalStrength: 1.6, ao: 0.3,
+    height: (u, v) => 0.7 * wrapN(u, v, 8, 8, 3, 4) - 0.3 * smooth(-0.3, -0.5, wrapN(u, v, 200, 200, 1, 9)),
+    roughFn: (u, v, h) => 0.22 + 0.12 * (1 - h),
+  }),
+  // ribbed cotton tank top
+  rib: makeSurface({
+    size: 1024, normalStrength: 3.5, ao: 0.45,
+    height: (u, v) => 0.55 * (0.5 + 0.5 * Math.sin(TAU * u * 220)) + 0.25 * wrapN(u, v, 30, 20, 3) + 0.2 * Math.max(0, wrapN(u, v, 6, 5, 3, 8)),
+    rough: [0.8, 0.98],
+    color: (u, v, h) => { const stain = smooth(0.25, 0.35, wrapN(u, v, 7, 7, 3, 41)); const k = 0.9 + 0.1 * h; return [lerp(242, 214, stain) * k, lerp(238, 196, stain) * k, lerp(228, 150, stain) * k]; },
+  }),
+  // plaid shorts
+  plaid: makeSurface({
+    size: 1024, normalStrength: 2.2, ao: 0.4,
+    height: (u, v) => 0.6 * (0.5 + 0.5 * Math.sin(TAU * (u + v) * 300)) + 0.4 * wrapN(u, v, 20, 14, 3),
+    rough: [0.8, 0.95],
+    color: (u, v) => {
+      const su = Math.sin(TAU * u * 6), sv = Math.sin(TAU * v * 5);
+      const red = (smooth(0.3, 0.45, su) + smooth(0.3, 0.45, sv)) * 0.5;
+      const thin = Math.max(smooth(0.94, 0.98, Math.sin(TAU * u * 12 + 1.2)), smooth(0.94, 0.98, Math.sin(TAU * v * 10 + 0.7)));
+      let c = [lerp(36, 196, red), lerp(54, 52, red), lerp(104, 48, red)];
+      return c.map((x, i) => lerp(x, [250, 210, 80][i], thin * 0.8));
+    },
+  }),
+  hair: makeSurface({
+    size: 512, normalStrength: 6, ao: 0.6,
+    height: (u, v) => 0.5 + 0.5 * Math.sin(TAU * u * 60 + wrapN(u, v, 8, 8, 3) * 6),
+    rough: [0.45, 0.75],
+  }),
+  wood: makeSurface({
+    size: 1024, normalStrength: 3.5, ao: 0.55,
+    height: (u, v) => { const n = wrapN(u, v, 3, 30, 3); return 0.5 + 0.3 * Math.sin(TAU * u * 10 + n * 8) + 0.4 * n; },
+    rough: [0.55, 0.85],
+    color: (u, v, h) => { const k = 0.7 + 0.45 * h; return [150 * k, 98 * k, 62 * k]; },
+  }),
+  metal: makeSurface({
+    size: 512, normalStrength: 1.5, ao: 0.3,
+    height: (u, v) => 0.7 * wrapN(u, v, 30, 30, 3, 51) + 0.3 * wrapN(u, v, 200, 200, 1, 53),
+    roughFn: (u, v, h) => 0.3 + 0.35 * smooth(-0.1, 0.4, wrapN(u, v, 6, 6, 3, 55)),
+  }),
+  grass: makeSurface({
+    size: 1024, normalStrength: 5, ao: 0.75,
+    height: (u, v) => 0.6 * Math.abs(wrapN(u, v, 160, 160, 2, 61)) + 0.4 * wrapN(u, v, 12, 12, 4, 63),
+    rough: [0.75, 1.0],
+    color: (u, v, h) => { const d = smooth(-0.2, 0.3, wrapN(u, v, 8, 8, 3, 65)); const k = 0.55 + 0.6 * h; return [lerp(70, 112, d) * k, lerp(132, 140, d) * k, lerp(48, 54, d) * k]; },
+  }),
+  // shiny nylon tracksuit: soft crinkles + fine weave, glossy on the high points
+  nylon: makeSurface({
+    size: 1024, normalStrength: 2.0, ao: 0.35,
+    height: (u, v) => 0.55 * wrapN(u, v, 16, 16, 4, 121) + 0.3 * Math.abs(wrapN(u, v, 60, 60, 2, 123)) + 0.15 * (0.5 + 0.5 * Math.sin(TAU * v * 400)),
+    roughFn: (u, v, h) => 0.26 + 0.22 * (1 - h),
+  }),
+  // tight afro curls
+  afro: makeSurface({
+    size: 512, normalStrength: 5.5, ao: 0.75,
+    height: (u, v) => 1 - Math.abs(wrapN(u, v, 70, 70, 3, 131)) * 1.6 - 0.3 * Math.abs(wrapN(u, v, 22, 22, 2, 133)),
+    rough: [0.8, 1.0],
+  }),
+  // sneaker leather
+  leather: makeSurface({
+    size: 512, normalStrength: 1.4, ao: 0.3,
+    height: (u, v) => 0.6 * wrapN(u, v, 30, 30, 3, 141) + 0.4 * Math.abs(wrapN(u, v, 120, 120, 1, 143)),
+    rough: [0.3, 0.55],
+  }),
+  // grippy sole rubber
+  rubber: makeSurface({
+    size: 512, normalStrength: 2.5, ao: 0.4,
+    height: (u, v) => 0.6 * (0.5 + 0.5 * Math.sin(TAU * v * 50)) + 0.4 * wrapN(u, v, 40, 40, 2, 151),
+    rough: [0.55, 0.85],
+  }),
+  leaf: makeSurface({
+    size: 512, normalStrength: 5, ao: 0.8,
+    height: (u, v) => 0.5 + 0.5 * wrapN(u, v, 40, 40, 3, 71),
+    rough: [0.5, 0.8],
+    color: (u, v, h) => { const k = 0.5 + 0.7 * h; return [62 * k, 128 * k, 50 * k]; },
+  }),
+};
+for (const t of Object.values(SURF.grass)) if (t) t.repeat.set(14, 14);
+for (const t of Object.values(SURF.wood)) if (t) t.repeat.set(1, 1);
+
+/* ------------------------------------------------------------------ *
+ *  Renderer / scene / camera
+ * ------------------------------------------------------------------ */
+const canvas = document.querySelector('#c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+const DPR = Math.min(window.devicePixelRatio, 1.5);
+renderer.setPixelRatio(DPR);
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.92;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap; // soft PCF since r182
+renderer.shadowMap.autoUpdate = false;       // updated once per frame in the loop, not again inside the mirror render
+
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.45;
+
+// sunset sky dome
+const SKY = { top: new THREE.Color(0x35407a), mid: new THREE.Color(0xd97a6a), horizon: new THREE.Color(0xffc27a) };
+{
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(60, 32, 16), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false,
+    uniforms: { cTop: { value: SKY.top }, cMid: { value: SKY.mid }, cHor: { value: SKY.horizon } },
+    vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform vec3 cTop, cMid, cHor; varying vec3 vP; void main(){ float h = vP.y; vec3 c = mix(cHor, cMid, smoothstep(0.0, 0.18, h)); c = mix(c, cTop, smoothstep(0.15, 0.6, h)); gl_FragColor = vec4(c, 1.0); }`,
+  }));
+  sky.frustumCulled = false; scene.add(sky);
+}
+
+const camera = new THREE.PerspectiveCamera(36, innerWidth / innerHeight, 0.05, 120);
+camera.position.set(1.4, 1.6, 4.3);
+const controls = new OrbitControls(camera, canvas);
+controls.target.set(0, 1.0, 0.3);
+controls.enableDamping = true;
+controls.minDistance = 1.0; controls.maxDistance = 9;
+controls.maxPolarAngle = Math.PI * 0.52;
+controls.autoRotateSpeed = 0.7;
+
+/* ------------------------------------------------------------------ *
+ *  Lights: low warm sunset key behind-left (soft shadows), cool sky fill, warm front fill, grill glow
+ * ------------------------------------------------------------------ */
+const sun = new THREE.DirectionalLight(0xffb070, 3.2);
+sun.position.set(-5, 4.2, -6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { near: 2, far: 22, left: -3, right: 3, top: 3, bottom: -3 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 5;
+scene.add(sun, sun.target);
+const front = new THREE.DirectionalLight(0xffe6cc, 0.6); front.position.set(2, 3, 6); scene.add(front);
+scene.add(new THREE.HemisphereLight(0x8fa6e0, 0x4a3a28, 0.85));
+const grillLight = new THREE.PointLight(0xff6a20, 1.6, 0, 2);
+
+/* ------------------------------------------------------------------ *
+ *  Shared material patch: subsurface scattering + fresnel rim (onBeforeCompile)
+ * ------------------------------------------------------------------ */
+const G = {
+  uSunDir: { value: new THREE.Vector3() },  // view space, toward the light
+  uSunColor: { value: new THREE.Color(0xffb070).multiplyScalar(3.2) },
+  uLampPos: { value: new THREE.Vector3() }, // grill glow, view space
+  uLampColor: { value: new THREE.Color(0xff6a20) },
+  uSSSOn: { value: 1 }, uRimOn: { value: 1 },
+};
+const allMats = [];
+function pbr({ color = 0xffffff, surf, metal = 0, rough = 1, ns = 1, sss = null, rim = null, side = THREE.FrontSide, repeat = null }) {
+  const m = new THREE.MeshStandardMaterial({
+    color, metalness: metal, roughness: rough, side,
+    map: surf?.color ?? null, normalMap: surf?.normal ?? null, normalScale: new THREE.Vector2(ns, ns),
+    roughnessMap: surf?.orm ?? null, aoMap: surf?.orm ?? null, aoMapIntensity: 1,
+  });
+  m.userData.ns = ns; m.userData.roughMap = m.roughnessMap;
+  const local = {
+    uSSSColor: { value: new THREE.Color(sss?.color ?? 0x000000) }, uSSSStrength: { value: sss?.strength ?? 0 },
+    uRimColor: { value: new THREE.Color(rim?.color ?? 0x000000) }, uRimStrength: { value: rim?.strength ?? 0 }, uRimPower: { value: rim?.power ?? 3 },
+  };
+  m.defines = { USE_SSSRIM: '' };
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, G, local);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform vec3 uSunDir, uSunColor, uLampPos, uLampColor, uSSSColor, uRimColor;
+uniform float uSSSOn, uRimOn, uSSSStrength, uRimStrength, uRimPower;`)
+      .replace('#include <opaque_fragment>', `
+{
+  vec3 V = normalize(vViewPosition);
+  float NdV = clamp(dot(normal, V), 0.0, 1.0);
+  float ao = 1.0;
+  #ifdef USE_AOMAP
+    ao = mix(1.0, texture2D(aoMap, vAoMapUv).r, aoMapIntensity);
+  #endif
+  // subsurface scattering: wrapped diffuse + light transmitted through thin parts (sun + grill)
+  vec3 Ls = normalize(uSunDir);
+  float nl = dot(normal, Ls);
+  float wrapS = max(0.0, (nl + 0.55) / 1.55) - max(0.0, nl);
+  float transS = pow(clamp(dot(V, -normalize(Ls + normal * 0.4)), 0.0, 1.0), 3.0);
+  vec3 lv = uLampPos + vViewPosition; float ld = length(lv); vec3 Ll = lv / ld;
+  float att = 1.0 / (1.0 + ld * ld * 3.0);
+  float wrapL = max(0.0, (dot(normal, Ll) + 0.55) / 1.55);
+  float transL = pow(clamp(dot(V, -normalize(Ll + normal * 0.4)), 0.0, 1.0), 2.0);
+  vec3 sss = uSSSColor * (uSunColor * (wrapS * 0.5 + transS * 1.4) + uLampColor * (wrapL * 0.8 + transL * 2.0) * att * 2.0);
+  outgoingLight += sss * uSSSStrength * uSSSOn * ao;
+  // fresnel rim light
+  outgoingLight += uRimColor * pow(1.0 - NdV, uRimPower) * uRimStrength * uRimOn * (0.35 + 0.65 * ao);
+}
+#include <opaque_fragment>`);
+  };
+  allMats.push(m);
+  return m;
+}
+
+/* ------------------------------------------------------------------ *
+ *  CPU procedural displacement (toggleable)
+ * ------------------------------------------------------------------ */
+const displaced = [];
+function displace(geo, fn) {
+  if (geo.attributes.normal.array.some(Number.isNaN)) geo.computeVertexNormals();
+  const pos = geo.attributes.position, nor = geo.attributes.normal;
+  const base = pos.array.slice();
+  const p = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    p.fromBufferAttribute(pos, i); n.fromBufferAttribute(nor, i);
+    const d = fn(p.clone(), n.clone(), i);
+    if (typeof d === 'number') p.addScaledVector(n, d); else p.copy(d);
+    pos.setXYZ(i, p.x, p.y, p.z);
+  }
+  geo.computeVertexNormals();
+  geo.userData.base = base; geo.userData.disp = pos.array.slice();
+  displaced.push(geo);
+  return geo;
+}
+function setDisplacement(on) {
+  for (const g of displaced) { g.attributes.position.array.set(on ? g.userData.disp : g.userData.base); g.attributes.position.needsUpdate = true; g.computeVertexNormals(); }
+}
+const sh = (m) => { m.castShadow = true; m.receiveShadow = true; return m; };
+const UP = new THREE.Vector3(0, 1, 0);
+function between(mesh, a, b) { const d = new THREE.Vector3().subVectors(b, a); mesh.position.copy(a).addScaledVector(d, 0.5); mesh.quaternion.setFromUnitVectors(UP, d.clone().normalize()); return mesh; }
+function limb(a, b, r, mat) { const len = a.distanceTo(b); return sh(between(new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 12, 32), mat), a, b)); }
+
+/* ------------------------------------------------------------------ *
+ *  Materials
+ * ------------------------------------------------------------------ */
+const SKIN = 0xc98a64;
+const M = {
+  skin: pbr({ color: SKIN, surf: SURF.skin, ns: 0.8, sss: { color: 0xff4a2a, strength: 0.4 }, rim: { color: 0xffc89a, strength: 0.55, power: 3.0 } }),
+  scalp: pbr({ color: SKIN, surf: SURF.scalp, ns: 0.6, sss: { color: 0xff4a2a, strength: 0.35 }, rim: { color: 0xffd6aa, strength: 0.6, power: 3.0 } }),
+  ear: pbr({ color: 0xe6a080, surf: SURF.skin, ns: 0.6, sss: { color: 0xff3a1a, strength: 1.3 }, rim: { color: 0xffc89a, strength: 0.5, power: 2.5 } }),
+  nose: pbr({ color: 0xd07a5e, surf: SURF.skin, ns: 0.6, sss: { color: 0xff2a1a, strength: 0.8 }, rim: { color: 0xffd0b0, strength: 0.5, power: 3 } }),
+  rib: pbr({ color: 0xffffff, surf: SURF.rib, ns: 1.0, sss: { color: 0xffd8b0, strength: 0.25 }, rim: { color: 0xffe0c0, strength: 0.45, power: 2.4 } }),
+  plaid: pbr({ color: 0xffffff, surf: SURF.plaid, ns: 1.0, rim: { color: 0xffd0a0, strength: 0.35, power: 2.5 } }),
+  hair: pbr({ color: 0x9a9690, surf: SURF.hair, ns: 0.5, sss: { color: 0x806040, strength: 0.3 }, rim: { color: 0xfff0e0, strength: 0.8, power: 2.0 } }),
+  stache: pbr({ color: 0x4a3a30, surf: SURF.hair, ns: 0.6, sss: { color: 0x603018, strength: 0.25 }, rim: { color: 0xffe0c0, strength: 0.6, power: 2.2 } }),
+  flop: pbr({ color: 0x2f8be0, surf: SURF.metal, rough: 0.6, ns: 0.4, rim: { color: 0xa0d0ff, strength: 0.3, power: 3 } }),
+  wood: pbr({ color: 0xffffff, surf: SURF.wood, ns: 1.2, rim: { color: 0xffc090, strength: 0.2, power: 3 } }),
+  steel: pbr({ color: 0xc8c8cc, surf: SURF.metal, metal: 1.0, ns: 0.5, rim: { color: 0xffffff, strength: 0.15, power: 4 } }),
+  grillBlack: pbr({ color: 0x1c1c1e, surf: SURF.metal, metal: 0.6, ns: 0.6, rim: { color: 0xffb080, strength: 0.25, power: 3 } }),
+  sausage: pbr({ color: 0x9a3e22, surf: SURF.skin, ns: 0.8, sss: { color: 0xff3010, strength: 0.6 }, rim: { color: 0xffb080, strength: 0.3, power: 3 } }),
+  burnt: pbr({ color: 0x1a0e0a, surf: SURF.metal, ns: 1.0 }),
+  grass: pbr({ color: 0xffffff, surf: SURF.grass, ns: 1.4 }),
+  leaf: pbr({ color: 0xffffff, surf: SURF.leaf, ns: 1.4, sss: { color: 0x7ac030, strength: 0.7 }, rim: { color: 0xffe0a0, strength: 0.35, power: 2.5 } }),
+  eye: new THREE.MeshPhysicalMaterial({ color: 0x120a06, roughness: 0.05, clearcoat: 1 }),
+  eyeWhite: new THREE.MeshPhysicalMaterial({ color: 0xece6dc, roughness: 0.1, clearcoat: 1 }),
+  lens: new THREE.MeshPhysicalMaterial({ color: 0x101018, metalness: 0.2, roughness: 0.03, clearcoat: 1, clearcoatRoughness: 0.02 }),
+  coal: new THREE.MeshStandardMaterial({ color: 0x1a0a05, emissive: 0xff5a10, emissiveIntensity: 3.5, roughness: 0.9 }),
+};
+
+/* ------------------------------------------------------------------ *
+ *  Uncle Bobo
+ * ------------------------------------------------------------------ */
+const npc = new THREE.Group(); scene.add(npc);
+const HIP = 0.56;                                   // hip-joint height when standing on flat ground
+const body = new THREE.Group(); body.position.y = HIP; npc.add(body);   // pelvis: bob, lean and bank rotate about the hips
+const upper = new THREE.Group(); upper.position.y = -HIP; body.add(upper); // everything above keeps its modelling coordinates
+
+// --- plaid shorts (seat)
+{
+  const pts = []; for (let i = 0; i <= 24; i++) { const t = i / 24; pts.push(new THREE.Vector2(lerp(0.25, 0.3, Math.sin(t * Math.PI * 0.8)), lerp(0.5, 0.74, t))); }
+  const hips = sh(new THREE.Mesh(displace(new THREE.LatheGeometry(pts, 96), (p) => fbm(p.x * 6, p.y * 6, p.z * 6, 3) * 0.012), M.plaid)); upper.add(hips);
+}
+// --- jointed legs: hip → knee → ankle → foot (driven by two-bone IK every frame)
+const L1 = 0.25, L2 = 0.245, ANKLE_H = 0.075;
+const legs = [-1, 1].map((sx) => {
+  const hip = new THREE.Group(); hip.position.set(sx * 0.12, HIP, 0.02); hip.rotation.order = 'ZXY'; upper.add(hip);
+  hip.add(limb(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -L1, 0), 0.07, M.skin));
+  const shortsLeg = sh(new THREE.Mesh(displace(new THREE.CylinderGeometry(0.13, 0.115, 0.2, 48, 8, true), (p) => fbm(p.x * 8, p.y * 8, p.z * 8, 3) * 0.01), M.plaid));
+  shortsLeg.position.y = -0.07; hip.add(shortsLeg);
+  const knee = new THREE.Group(); knee.position.y = -L1; hip.add(knee);
+  knee.add(limb(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -L2, 0), 0.06, M.skin));
+  const ankle = new THREE.Group(); ankle.position.y = -L2; ankle.rotation.order = 'YXZ'; knee.add(ankle);
+  // foot + flip-flop, modelled around the ankle joint (ankle sits ANKLE_H above the sole)
+  const foot = sh(new THREE.Mesh(displace(new THREE.SphereGeometry(1, 40, 28), (p) => fbm(p.x * 3, p.y * 3, p.z * 3, 2) * 0.05), M.skin)); foot.scale.set(0.052, 0.04, 0.125); foot.position.set(0, -0.025, 0.05); ankle.add(foot);
+  const heel = sh(new THREE.Mesh(new THREE.SphereGeometry(0.045, 28, 20), M.skin)); heel.position.set(0, -0.015, -0.04); heel.scale.set(1, 0.9, 1); ankle.add(heel);
+  for (let tz = 0; tz < 4; tz++) { const toe = sh(new THREE.Mesh(new THREE.SphereGeometry(0.014, 14, 10), M.skin)); toe.position.set((tz - 1.5) * 0.02 * sx + sx * 0.015, -0.033, 0.17 - Math.abs(tz - 1) * 0.008); ankle.add(toe); }
+  const sole = sh(new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.022, 0.27, 4, 1, 8), M.flop)); sole.position.set(0, -0.064, 0.06); ankle.add(sole);
+  const strap = sh(new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.007, 8, 24, Math.PI), M.flop)); strap.position.set(0, -0.045, 0.1); ankle.add(strap);
+  return { sx, hip, knee, ankle, plant: new THREE.Vector3(), plantYaw: 0, swinging: false, t: 0, dur: 0.3, from: new THREE.Vector3(), to: new THREE.Vector3(), foot: new THREE.Vector3(), pitch: 0, prevLp: 0.99 };
+});
+// --- torso core (skin under the tank top)
+const torsoProfile = [[0.27, 0.68], [0.31, 0.8], [0.32, 0.95], [0.31, 1.08], [0.28, 1.17], [0.2, 1.24], [0.1, 1.29], [0.075, 1.33]];
+{
+  const pts = torsoProfile.map(([r, y]) => new THREE.Vector2(r, y));
+  const curve = new THREE.SplineCurve(pts); const sm = curve.getPoints(40);
+  const g = new THREE.LatheGeometry(sm, 96); g.scale(1.08, 1, 0.92);
+  upper.add(sh(new THREE.Mesh(g, M.skin)));
+}
+// --- thick neck with a chubby roll at the back
+{
+  const neck = sh(new THREE.Mesh(displace(new THREE.CylinderGeometry(0.105, 0.125, 0.26, 64, 8, false), (p) => fbm(p.x * 8, p.y * 8, p.z * 8, 3) * 0.006), M.skin));
+  neck.position.set(0, 1.36, 0.0); upper.add(neck);
+  const roll = sh(new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.026, 24, 64, Math.PI * 1.1), M.skin));
+  roll.rotation.set(Math.PI / 2, 0, Math.PI * 0.95); roll.position.set(0, 1.35, -0.005); roll.scale.set(1.05, 1, 1); upper.add(roll);
+}
+// --- THE BELLY (separate mesh so it can jiggle)
+const bellyPivot = new THREE.Group(); bellyPivot.position.set(0, 0.8, 0.1); upper.add(bellyPivot);
+const BELLY = { r: 0.33, sx: 1.04, sy: 0.92, sz: 1.0 };
+const belly = sh(new THREE.Mesh(displace(new THREE.SphereGeometry(BELLY.r, 64, 48), (p) => fbm(p.x * 5, p.y * 5, p.z * 5, 3) * 0.006), M.skin));
+belly.scale.set(BELLY.sx, BELLY.sy, BELLY.sz); bellyPivot.add(belly);
+{ // belly button
+  const bb = new THREE.Mesh(new THREE.SphereGeometry(0.014, 16, 12), new THREE.MeshStandardMaterial({ color: 0x5a2a1a, roughness: 0.9 }));
+  bb.position.set(0, -0.06, BELLY.r * BELLY.sz - 0.008); bellyPivot.add(bb);
+}
+// --- ribbed tank top: lathe over the chest that is pushed out over the belly and rides up in front
+{
+  const pts = torsoProfile.filter(([, y]) => y >= 0.8).map(([r, y]) => new THREE.Vector2(r + 0.014, y));
+  const sm = new THREE.SplineCurve(pts).getPoints(48);
+  const g = new THREE.LatheGeometry(sm, 80); g.scale(1.08, 1, 0.92);
+  const bc = new THREE.Vector3(0, 0.8, 0.1);
+  displace(g, (p, n) => {
+    const a = Math.atan2(p.x, p.z);
+    // push the shirt outside the belly ellipsoid (+ a little slack)
+    const d = p.clone().sub(bc); const e = new THREE.Vector3(d.x / (BELLY.r * BELLY.sx), d.y / (BELLY.r * BELLY.sy), d.z / (BELLY.r * BELLY.sz));
+    const L = e.length(); if (L < 1.05) { const s = 1.05 / L; p.copy(bc).add(d.multiplyScalar(s)); }
+    // hem rides up in front: collapse the lowest ring upward where the belly sticks out
+    const hem = 0.8 + 0.17 * Math.pow(Math.max(0, Math.cos(a)), 1.5) + fbm(Math.cos(a) * 2, Math.sin(a) * 2, 1, 2) * 0.03;
+    if (p.y < hem) { p.y = hem; const back = p.clone().sub(bc); const e2 = new THREE.Vector3(back.x / (BELLY.r * BELLY.sx), back.y / (BELLY.r * BELLY.sy), back.z / (BELLY.r * BELLY.sz)); const L2 = e2.length(); if (L2 < 1.05) p.copy(bc).add(back.multiplyScalar(1.05 / L2)); }
+    // armholes / straps: pull the shirt in on the shoulders so the arms show skin
+    const fr = Math.cos(a); if (p.y > 1.15 && fr > 0.8) { p.y = lerp(p.y, 1.15 - 0.03 * smooth(0.8, 1, fr), smooth(0.8, 0.9, fr)); }
+    const side = Math.abs(Math.sin(a)); if (p.y > 1.1 && side > 0.88) { p.y = lerp(p.y, 1.1, smooth(0.88, 0.97, side)); }
+    return p.addScaledVector(n, fbm(p.x * 7, p.y * 7, p.z * 7, 3) * 0.01);
+  });
+  upper.add(sh(new THREE.Mesh(g, M.rib)));
+}
+
+// --- arms
+const armR = new THREE.Group(); armR.position.set(0.31, 1.16, 0); upper.add(armR);
+const armL = new THREE.Group(); armL.position.set(-0.31, 1.16, 0); upper.add(armL);
+const elbowL = new THREE.Group();
+{
+  // right: holds BBQ tongs pointing at the grill
+  const e = new THREE.Vector3(0.1, -0.27, 0.06), h = new THREE.Vector3(0.12, -0.33, 0.3);
+  armR.add(limb(new THREE.Vector3(0, 0, 0), e, 0.072, M.skin), limb(e, h, 0.062, M.skin));
+  const hand = sh(new THREE.Mesh(new THREE.SphereGeometry(0.058, 32, 24), M.skin)); hand.position.copy(h).add(new THREE.Vector3(0.01, 0, 0.04)); hand.scale.set(0.9, 1.0, 1.15); armR.add(hand);
+  const tongs = new THREE.Group(); tongs.position.copy(hand.position); armR.add(tongs);
+  for (const s of [-1, 1]) { const arm = sh(new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.006, 0.34), M.steel)); arm.position.set(0.02 + s * 0.012, -0.015, 0.17); arm.rotation.y = 0.35 + s * 0.04; tongs.add(arm); }
+  tongs.rotation.set(0.35, 0.15, 0); armR.userData.tongs = tongs;
+  // left: elbow pivot so he can sip from the mug
+  const e2 = new THREE.Vector3(-0.08, -0.28, 0.04); armL.add(limb(new THREE.Vector3(0, 0, 0), e2, 0.072, M.skin));
+  elbowL.position.copy(e2); armL.add(elbowL);
+  const h2 = new THREE.Vector3(0.02, 0.02, 0.27); elbowL.add(limb(new THREE.Vector3(0, 0, 0), h2, 0.062, M.skin));
+  const hand2 = sh(new THREE.Mesh(new THREE.SphereGeometry(0.058, 32, 24), M.skin)); hand2.position.copy(h2).add(new THREE.Vector3(0.0, 0, 0.03)); hand2.scale.set(1, 1, 1.1); elbowL.add(hand2);
+  // "#1 UNCLE" mug
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d');
+  x.fillStyle = '#f4efe6'; x.fillRect(0, 0, 512, 128); x.fillStyle = '#d8342a'; x.font = 'bold 64px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText('#1 UNCLE', 256, 68); x.fillRect(0, 0, 512, 10); x.fillRect(0, 118, 512, 10);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 16;
+  const mugMat = new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.05 });
+  const mug = new THREE.Group(); mug.position.copy(hand2.position).add(new THREE.Vector3(0.06, 0.04, 0.02)); elbowL.add(mug);
+  const body2 = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.044, 0.11, 48, 1, false), [mugMat, new THREE.MeshStandardMaterial({ color: 0x3a2010, roughness: 0.1 }), mugMat]));
+  body2.rotation.y = -Math.PI * 0.75; mug.add(body2);
+  const handle = sh(new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.009, 12, 24), new THREE.MeshPhysicalMaterial({ color: 0xf4efe6, roughness: 0.15, clearcoat: 1 }))); handle.position.set(-0.05, 0, 0); handle.rotation.y = 0; mug.add(handle);
+  elbowL.userData.mug = mug;
+}
+
+// --- head
+const headPivot = new THREE.Group(); headPivot.position.set(0, 1.5, 0.04); upper.add(headPivot);
+{
+  const skull = sh(new THREE.Mesh(displace(new THREE.SphereGeometry(0.155, 72, 54), (p) => fbm(p.x * 14, p.y * 14, p.z * 14, 3) * 0.004), M.scalp));
+  skull.scale.set(1, 1.06, 1.02); headPivot.add(skull);
+  // jowls + double chin
+  const chin = sh(new THREE.Mesh(new THREE.SphereGeometry(0.11, 64, 48), M.skin)); chin.position.set(0, -0.1, 0.05); chin.scale.set(1.15, 0.75, 1); headPivot.add(chin);
+  for (const sx of [-1, 1]) { const cheek = sh(new THREE.Mesh(new THREE.SphereGeometry(0.06, 48, 32), M.nose)); cheek.position.set(sx * 0.082, -0.03, 0.1); cheek.scale.set(0.75, 0.65, 0.55); headPivot.add(cheek); }
+  // big round nose
+  const nose = sh(new THREE.Mesh(displace(new THREE.SphereGeometry(0.045, 48, 32), (p) => fbm(p.x * 50, p.y * 50, p.z * 50, 2) * 0.002), M.nose)); nose.position.set(0, -0.01, 0.16); nose.scale.set(1.1, 0.95, 1); headPivot.add(nose);
+  // ears (thin → SSS glow against the sunset)
+  for (const sx of [-1, 1]) { const ear = sh(new THREE.Mesh(displace(new THREE.SphereGeometry(1, 32, 24), (p) => p.z > 0 ? -0.3 : 0), M.ear)); ear.scale.set(0.022, 0.05, 0.035); ear.position.set(sx * 0.155, -0.005, -0.005); ear.rotation.y = sx * 0.45; headPivot.add(ear); }
+  // grey horseshoe of hair around the back (the last survivors)
+  {
+    const ARC = Math.PI * 1.1; const g = new THREE.TorusGeometry(0.15, 0.026, 32, 96, ARC); g.rotateZ(-Math.PI / 2 - ARC / 2); g.rotateX(Math.PI / 2);
+    displace(g, (p) => fbm(p.x * 40, p.y * 40, p.z * 40, 3) * 0.012 + Math.abs(noise3(p.x * 120, p.y * 120, p.z * 120)) * 0.004);
+    const ring = sh(new THREE.Mesh(g, M.hair)); ring.rotation.x = -0.25; ring.position.set(0, 0.0, -0.005); ring.scale.set(1.02, 1, 1.05); headPivot.add(ring);
+    // fluffy bits above the ears
+    for (const sx of [-1, 1]) { const tuft = sh(new THREE.Mesh(displace(new THREE.SphereGeometry(0.04, 32, 24), (p) => fbm(p.x * 60, p.y * 60, p.z * 60, 3) * 0.012), M.hair)); tuft.position.set(sx * 0.14, 0.035, -0.04); tuft.scale.set(0.6, 1, 1.1); headPivot.add(tuft); }
+  }
+  // small happy eyes + bushy brows
+  const eyes = [], brows = [];
+  for (const sx of [-1, 1]) {
+    const white = new THREE.Mesh(new THREE.SphereGeometry(0.022, 32, 24), M.eyeWhite); white.position.set(sx * 0.052, 0.035, 0.146); white.scale.set(1, 0.8, 0.6); headPivot.add(white);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.012, 24, 16), M.eye); pupil.position.set(sx * 0.051, 0.033, 0.156); headPivot.add(pupil);
+    const lid = sh(new THREE.Mesh(new THREE.SphereGeometry(0.025, 32, 16, 0, TAU, 0, Math.PI * 0.5), M.skin)); lid.position.copy(white.position); lid.scale.set(1, 0.8, 0.75); lid.rotation.x = -0.6; headPivot.add(lid);
+    eyes.push({ pupil, lid });
+    const brow = sh(new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.05, 6, 16), M.hair)); brow.rotation.z = Math.PI / 2 + sx * 0.18; brow.position.set(sx * 0.055, 0.072, 0.15); brow.scale.set(1.2, 1, 1); headPivot.add(brow); brows.push(brow);
+  }
+  headPivot.userData = { eyes, brows };
+  // glorious mustache
+  const stache = new THREE.Group(); stache.position.set(0, -0.055, 0.155); headPivot.add(stache);
+  for (const sx of [-1, 1]) {
+    const c = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0.012), new THREE.Vector3(sx * 0.04, -0.012, 0.0), new THREE.Vector3(sx * 0.085, -0.008, -0.025), new THREE.Vector3(sx * 0.105, 0.02, -0.04), new THREE.Vector3(sx * 0.095, 0.035, -0.035)]);
+    const g = new THREE.TubeGeometry(c, 48, 1, 16, false); const pos = g.attributes.position, pc = new THREE.Vector3(), pp = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) { const t = Math.floor(i / 17) / 48; pc.copy(c.getPoint(t)); pp.fromBufferAttribute(pos, i).sub(pc).multiplyScalar(lerp(0.024, 0.006, Math.pow(t, 0.8))); pp.y *= 0.8; pp.add(pc); pos.setXYZ(i, pp.x, pp.y, pp.z); }
+    g.computeVertexNormals(); stache.add(sh(new THREE.Mesh(g, M.stache)));
+  }
+  headPivot.userData.stache = stache;
+  // sunglasses pushed up on the bald head
+  const shades = new THREE.Group(); shades.position.set(0, 0.118, 0.118); shades.rotation.x = -0.55; headPivot.add(shades);
+  for (const sx of [-1, 1]) { const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.006, 32), M.lens); lens.rotation.x = Math.PI / 2; lens.position.set(sx * 0.042, 0, 0); lens.scale.set(1.15, 1, 0.85); shades.add(lens); }
+  const bridge = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.003, 6, 12, Math.PI), M.steel); bridge.position.set(0, 0.005, 0); shades.add(bridge);
+  for (const sx of [-1, 1]) { const arm = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.004, 0.13), M.steel); arm.position.set(sx * 0.078, 0, -0.065); arm.rotation.y = sx * -0.25; shades.add(arm); }
+}
+
+/* ------------------------------------------------------------------ *
+ *  Disco Dex — Bobo's nephew: giant afro + pick comb, sweatband, purple/yellow neon tracksuit, chunky sneakers
+ *  Same pipeline as Bobo: procedural normal/roughness/AO maps, noise displacement, SSS skin, fresnel rim.
+ * ------------------------------------------------------------------ */
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+const MB = {
+  skin: pbr({ color: 0xeec3a6, surf: SURF.skin, ns: 0.8, sss: { color: 0xff5a3a, strength: 0.3 }, rim: { color: 0xffd6b8, strength: 0.45, power: 3.0 } }),
+  nose: pbr({ color: 0xe6a68c, surf: SURF.skin, ns: 0.6, sss: { color: 0xff3a2a, strength: 0.55 }, rim: { color: 0xffd0b0, strength: 0.45, power: 3 } }),
+  ear: pbr({ color: 0xf0b49a, surf: SURF.skin, ns: 0.6, sss: { color: 0xff3a1a, strength: 1.2 }, rim: { color: 0xffc89a, strength: 0.5, power: 2.5 } }),
+  lip: pbr({ color: 0xb8605a, surf: SURF.skin, ns: 0.5, sss: { color: 0xff3a30, strength: 0.4 }, rim: { color: 0xffc0a0, strength: 0.3, power: 3 } }),
+  afro: pbr({ color: 0x140c09, surf: SURF.afro, ns: 1.0, sss: { color: 0x4a2412, strength: 0.15 }, rim: { color: 0xffcf9a, strength: 0.45, power: 2.2 } }),
+  suit: pbr({ color: 0x8a2cff, surf: SURF.nylon, ns: 0.7, rim: { color: 0xe0b8ff, strength: 0.6, power: 2.2 } }),
+  stripe: pbr({ color: 0xffe21a, surf: SURF.nylon, ns: 0.5, rim: { color: 0xfff6b0, strength: 0.5, power: 2.2 } }),
+  rib: pbr({ color: 0x4e16a0, surf: SURF.rib, ns: 0.9, rim: { color: 0xe0b8ff, strength: 0.35, power: 2.5 } }),
+  band: pbr({ color: 0xffe21a, surf: SURF.rib, ns: 1.0, sss: { color: 0xfff080, strength: 0.2 }, rim: { color: 0xfff6c0, strength: 0.5, power: 2.2 } }),
+  shoe: pbr({ color: 0xf4f1ea, surf: SURF.leather, ns: 0.6, rim: { color: 0xffffff, strength: 0.35, power: 3 } }),
+  sole: pbr({ color: 0xffe21a, surf: SURF.rubber, ns: 0.8, rim: { color: 0xfff6c0, strength: 0.3, power: 3 } }),
+  pick: pbr({ color: 0x8a2cff, surf: SURF.metal, rough: 0.35, ns: 0.4, rim: { color: 0xe0b8ff, strength: 0.5, power: 2.5 } }),
+  teeth: new THREE.MeshPhysicalMaterial({ color: 0xf4efe6, roughness: 0.15, clearcoat: 1 }),
+};
+MB.suit.emissive.set(0x3a0a80); MB.suit.emissiveIntensity = 0.3;        // neon: a touch of glow at sunset
+MB.stripe.emissive.set(0x806a00); MB.stripe.emissiveIntensity = 0.35;
+
+/** Capsule along -Y from 0 to -len whose radius tapers r0 → r1, with fabric folds. */
+function taperLimb(len, r0, r1, mat, fold = 0.006) {
+  const g = new THREE.CapsuleGeometry(1, len, 12, 32);
+  displace(g, (p) => {
+    const yc = THREE.MathUtils.clamp(p.y, -len / 2, len / 2), t = (len / 2 - yc) / len, r = lerp(r0, r1, t);
+    const q = V3(p.x * r, yc + (p.y - yc) * r - len / 2, p.z * r);
+    return q.addScaledVector(V3(p.x, 0, p.z).normalize(), fbm(q.x * 9, q.y * 9, q.z * 9, 3) * fold);
+  });
+  return sh(new THREE.Mesh(g, mat));
+}
+
+const dex = new THREE.Group(); scene.add(dex);
+const HIP_B = 0.86, L1B = 0.42, L2B = 0.40, ANK_B = 0.07, HIPX_B = 0.085;
+const bodyB = new THREE.Group(); bodyB.position.y = HIP_B; dex.add(bodyB);
+const upperB = new THREE.Group(); upperB.position.y = -HIP_B; bodyB.add(upperB);
+const chestB = new THREE.Group(); chestB.position.y = 0.9; upperB.add(chestB);        // grooves on the beat; legs stay planted
+const chestM = new THREE.Group(); chestM.position.y = -0.9; chestB.add(chestM);        // chestM children use model coordinates
+
+// --- track pants seat: slimmer than the jacket hem so it tucks underneath (no bulge)
+{
+  const pts = [[0.0, 0.7], [0.07, 0.69], [0.13, 0.72], [0.152, 0.79], [0.155, 0.88], [0.148, 0.95]].map(([r, y]) => new THREE.Vector2(r, y));
+  const g = new THREE.LatheGeometry(new THREE.SplineCurve(pts).getPoints(32), 72); g.scale(1.08, 1, 0.86);
+  upperB.add(sh(new THREE.Mesh(displace(g, (p) => fbm(p.x * 7, p.y * 7, p.z * 7, 3) * 0.006), MB.suit)));
+}
+// --- legs: tapered track pants with double side stripes, ribbed cuffs, chunky sneakers
+const legsB = [-1, 1].map((sx) => {
+  const hip = new THREE.Group(); hip.position.set(sx * HIPX_B, HIP_B, 0); hip.rotation.order = 'ZXY'; upperB.add(hip);
+  const thigh = taperLimb(L1B + 0.03, 0.08, 0.064, MB.suit); thigh.position.y = 0.03; hip.add(thigh);
+  for (const dz of [-0.013, 0.013]) hip.add(limb(V3(sx * 0.077, -0.03, dz), V3(sx * 0.063, -L1B + 0.02, dz), 0.0065, MB.stripe));
+  const knee = new THREE.Group(); knee.position.y = -L1B; hip.add(knee);
+  const shin = taperLimb(L2B - 0.02, 0.066, 0.056, MB.suit); shin.position.y = 0.01; knee.add(shin);
+  for (const dz of [-0.013, 0.013]) knee.add(limb(V3(sx * 0.064, -0.01, dz), V3(sx * 0.056, -L2B + 0.06, dz), 0.0065, MB.stripe));
+  const cuff = sh(new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.016, 16, 48), MB.rib)); cuff.rotation.x = Math.PI / 2; cuff.position.y = -L2B + 0.05; knee.add(cuff);
+  const ankle = new THREE.Group(); ankle.position.y = -L2B; ankle.rotation.order = 'YXZ'; knee.add(ankle);
+  // sneaker (ankle joint at the origin, sole bottom at y = -ANK_B, toes toward +Z)
+  const upperShoe = sh(new THREE.Mesh(displace(new THREE.SphereGeometry(1, 48, 32), (p) => fbm(p.x * 4, p.y * 4, p.z * 4, 2) * 0.04 - Math.max(0, p.y) * Math.max(0, -p.z) * 0.25), MB.shoe));
+  upperShoe.scale.set(0.062, 0.052, 0.138); upperShoe.position.set(0, -0.018, 0.04); ankle.add(upperShoe);
+  const sole = sh(new THREE.Mesh(new RoundedBoxGeometry(0.128, 0.038, 0.3, 3, 0.016), MB.sole)); sole.position.set(0, -ANK_B + 0.019, 0.04); ankle.add(sole);
+  const collar = sh(new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.014, 12, 32), MB.shoe)); collar.rotation.x = Math.PI / 2 - 0.25; collar.position.set(0, 0.022, -0.012); ankle.add(collar);
+  for (let i = 0; i < 3; i++) { const lace = sh(new THREE.Mesh(new THREE.CapsuleGeometry(0.004, 0.05, 4, 8), MB.stripe)); lace.rotation.z = Math.PI / 2; lace.position.set(0, 0.032 - i * 0.007, 0.06 + i * 0.024); lace.rotation.x = -0.35; ankle.add(lace); }
+  const swoosh = sh(new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.005, 6, 24, Math.PI * 0.7), MB.pick)); swoosh.rotation.set(0, sx * Math.PI / 2, -0.4); swoosh.position.set(sx * 0.061, 0.0, 0.05); ankle.add(swoosh);
+  return { sx, hip, knee, ankle, plant: new THREE.Vector3(), plantYaw: 0, swinging: false, forced: false, t: 0, dur: 0.3, from: new THREE.Vector3(), to: new THREE.Vector3(), foot: new THREE.Vector3(), pitch: 0, prevLp: 0.99 };
+});
+// --- zip-up track jacket: narrow waist, broad chest and shoulders (athletic V)
+{
+  const prof = [[0.15, 0.86], [0.152, 0.95], [0.16, 1.05], [0.182, 1.17], [0.2, 1.28], [0.2, 1.35], [0.168, 1.42], [0.11, 1.465], [0.062, 1.49]].map(([r, y]) => new THREE.Vector2(r, y));
+  const sm = new THREE.SplineCurve(prof).getPoints(48);
+  const rAt = (y) => { for (let i = 1; i < sm.length; i++) if (sm[i].y >= y) { const a = sm[i - 1], b = sm[i]; return lerp(a.x, b.x, (y - a.y) / Math.max(1e-6, b.y - a.y)); } return sm[sm.length - 1].x; };
+  const chestPush = (y) => 0.018 * smooth(1.08, 1.22, y) * smooth(1.42, 1.3, y);     // pecs push the front out a little
+  const g = new THREE.LatheGeometry(sm, 96); g.scale(1.15, 1, 0.78);
+  chestM.add(sh(new THREE.Mesh(displace(g, (p) => {
+    const front = Math.max(0, p.z) / Math.max(1e-4, Math.hypot(p.x, p.z));
+    p.z += chestPush(p.y) * front * front;
+    // soft horizontal folds at the waist where the jacket bunches over the waistband
+    const bunch = smooth(0.98, 0.88, p.y) * Math.sin(p.y * 160 + Math.atan2(p.x, p.z) * 3) * 0.003;
+    return p.addScaledVector(V3(p.x, 0, p.z).normalize(), fbm(p.x * 7, p.y * 9, p.z * 7, 3) * 0.005 + Math.abs(noise3(p.x * 30, p.y * 18, p.z * 30)) * 0.002 + bunch);
+  }), MB.suit)));
+  const zFront = (y) => rAt(y) * 0.78 + chestPush(y) + 0.004;
+  const front = []; for (let y = 0.88; y <= 1.47; y += 0.0295) front.push(V3(0, y, zFront(y)));
+  chestM.add(sh(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(front), 64, 0.0042, 8, false), M.steel)));
+  const pull = sh(new THREE.Mesh(new RoundedBoxGeometry(0.014, 0.03, 0.006, 2, 0.003), M.steel)); pull.position.set(0, 1.4, zFront(1.4) + 0.006); chestM.add(pull);
+  for (const sx of [-1, 1]) for (const dz of [-0.014, 0.014]) {
+    const side = []; for (let y = 0.9; y <= 1.33; y += 0.043) side.push(V3(sx * (rAt(y) * 1.15 + 0.005), y, dz));
+    chestM.add(sh(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(side), 32, 0.006, 8, false), MB.stripe)));
+  }
+  // chest yoke stripe across the shoulders (classic tracksuit)
+  { const yoke = []; for (let a = -1; a <= 1.001; a += 0.1) { const y = 1.33; yoke.push(V3(Math.sin(a * 1.2) * rAt(y) * 1.15 + 0, y + Math.abs(a) * 0.02, Math.cos(a * 1.2) * rAt(y) * 0.78 + chestPush(y) * Math.cos(a * 1.2) ** 2 + 0.005)); }
+    chestM.add(sh(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(yoke), 48, 0.008, 8, false), MB.stripe))); }
+  const waist = sh(new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.024, 16, 72), MB.rib)); waist.rotation.x = Math.PI / 2; waist.scale.set(1.15, 0.8, 1); waist.position.y = 0.875; chestM.add(waist);
+  const collar = sh(new THREE.Mesh(new THREE.TorusGeometry(0.064, 0.024, 16, 48), MB.rib)); collar.rotation.x = Math.PI / 2; collar.scale.set(1.08, 0.95, 1); collar.position.set(0, 1.487, 0); chestM.add(collar);
+  for (const sx of [-1, 1]) { const cap = sh(new THREE.Mesh(new THREE.SphereGeometry(0.066, 32, 24), MB.suit)); cap.position.set(sx * 0.205, 1.385, 0); cap.scale.set(1, 0.9, 1); chestM.add(cap); }
+  const neck = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.057, 0.13, 32), MB.skin)); neck.position.set(0, 1.52, 0.005); chestM.add(neck);
+}
+// --- arms: tapered striped sleeves, ribbed cuffs
+const armsB = [-1, 1].map((sx) => {
+  const shoulder = new THREE.Group(); shoulder.position.set(sx * 0.212, 1.39, 0); shoulder.rotation.order = 'ZXY'; chestM.add(shoulder);
+  shoulder.add(taperLimb(0.29, 0.063, 0.052, MB.suit));
+  for (const dz of [-0.012, 0.012]) shoulder.add(limb(V3(sx * 0.061, -0.02, dz), V3(sx * 0.051, -0.27, dz), 0.0055, MB.stripe));
+  const elbow = new THREE.Group(); elbow.position.y = -0.29; shoulder.add(elbow);
+  elbow.add(taperLimb(0.24, 0.053, 0.043, MB.suit));
+  for (const dz of [-0.012, 0.012]) elbow.add(limb(V3(sx * 0.051, -0.01, dz), V3(sx * 0.042, -0.21, dz), 0.0055, MB.stripe));
+  const cuff = sh(new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.014, 12, 32), MB.rib)); cuff.rotation.x = Math.PI / 2; cuff.position.y = -0.245; elbow.add(cuff);
+  const hand = sh(new THREE.Mesh(displace(new THREE.SphereGeometry(0.045, 32, 24), (p) => fbm(p.x * 40, p.y * 40, p.z * 40, 2) * 0.002), MB.skin)); hand.scale.set(0.8, 1.2, 1.0); hand.position.set(0, -0.3, 0.004); elbow.add(hand);
+  elbow.add(limb(V3(-sx * 0.022, -0.275, 0.022), V3(-sx * 0.03, -0.31, 0.038), 0.012, MB.skin));
+  return { sx, shoulder, elbow };
+});
+// --- head: cool half-lidded eyes, toothy grin, goatee, GIANT afro with a pick comb, sweatband
+const headB = new THREE.Group(); headB.position.set(0, 1.585, 0.01); chestM.add(headB);
+const AFRO_S = V3(1.15, 1.0, 1.08), AFRO_Y = 0.15;
+let afro;
+const dexFace = { eyes: [], lidRest: -0.25 };   // lids rest half down: unbothered, too cool
+{
+  const skull = sh(new THREE.Mesh(displace(new THREE.SphereGeometry(0.118, 72, 54), (p) => fbm(p.x * 16, p.y * 16, p.z * 16, 3) * 0.003), MB.skin)); skull.scale.set(0.94, 1.08, 1.0); headB.add(skull);
+  const jaw = sh(new THREE.Mesh(new THREE.SphereGeometry(0.085, 48, 36), MB.skin)); jaw.position.set(0, -0.065, 0.03); jaw.scale.set(1.0, 0.8, 1.05); headB.add(jaw);
+  const chin = sh(new THREE.Mesh(new THREE.SphereGeometry(0.035, 32, 24), MB.skin)); chin.position.set(0, -0.112, 0.07); chin.scale.set(1.1, 0.85, 1); headB.add(chin);
+  for (const sx of [-1, 1]) { const cheek = sh(new THREE.Mesh(new THREE.SphereGeometry(0.04, 32, 24), MB.skin)); cheek.position.set(sx * 0.05, -0.03, 0.075); cheek.scale.set(0.75, 0.6, 0.45); headB.add(cheek); }
+  const nose = sh(new THREE.Mesh(displace(new THREE.SphereGeometry(0.019, 40, 30), (p) => fbm(p.x * 60, p.y * 60, p.z * 60, 2) * 0.0015), MB.nose)); nose.position.set(0, -0.02, 0.116); nose.scale.set(1.15, 0.85, 1.0); headB.add(nose);
+  for (const sx of [-1, 1]) { const wing = sh(new THREE.Mesh(new THREE.SphereGeometry(0.012, 20, 14), MB.nose)); wing.position.set(sx * 0.019, -0.03, 0.106); headB.add(wing); }
+  for (const sx of [-1, 1]) { const ear = sh(new THREE.Mesh(displace(new THREE.SphereGeometry(1, 32, 24), (p) => p.z > 0 ? -0.3 : 0), MB.ear)); ear.scale.set(0.018, 0.04, 0.028); ear.position.set(sx * 0.11, -0.012, 0.0); ear.rotation.y = sx * 0.4; headB.add(ear); }
+  // eyes: bigger pupils with a catch-light, heavy cool lids, confident brows (one raised)
+  for (const sx of [-1, 1]) {
+    const white = new THREE.Mesh(new THREE.SphereGeometry(0.021, 32, 24), M.eyeWhite); white.position.set(sx * 0.04, 0.018, 0.1); white.scale.set(1.05, 0.85, 0.6); headB.add(white);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0128, 24, 16), M.eye); pupil.position.set(sx * 0.039, 0.015, 0.111); headB.add(pupil);
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.0032, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })); glint.position.set(sx * 0.039 + 0.004, 0.02, 0.123); headB.add(glint);
+    const lid = sh(new THREE.Mesh(new THREE.SphereGeometry(0.0235, 32, 16, 0, TAU, 0, Math.PI * 0.5), MB.skin)); lid.position.copy(white.position); lid.scale.set(1.05, 0.85, 0.75); lid.rotation.x = dexFace.lidRest; headB.add(lid);
+    dexFace.eyes.push({ pupil, lid });
+    const brow = sh(new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.036, 6, 12), MB.afro)); brow.rotation.z = Math.PI / 2 + sx * (sx > 0 ? 0.28 : 0.06); brow.position.set(sx * 0.042, sx > 0 ? 0.058 : 0.05, 0.106); headB.add(brow);
+  }
+  // grin: dark mouth behind, one clean row of teeth in front, lip arc around
+  { const ARC = Math.PI * 0.8; const g = new THREE.TorusGeometry(0.036, 0.0075, 12, 40, ARC); g.rotateZ(-Math.PI / 2 - ARC / 2);
+    const grin = sh(new THREE.Mesh(g, MB.lip)); grin.position.set(0, -0.045, 0.114); grin.rotation.x = -0.18; headB.add(grin);
+    const mouth = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16, 0, TAU, Math.PI / 2, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2a0c0a, roughness: 0.6 }));
+    mouth.scale.set(0.031, 0.028, 0.01); mouth.position.set(0, -0.052, 0.112); mouth.rotation.x = -0.18; headB.add(mouth);
+    const teeth = new THREE.Mesh(new RoundedBoxGeometry(0.052, 0.012, 0.012, 2, 0.004), MB.teeth); teeth.position.set(0, -0.0575, 0.125); teeth.rotation.x = -0.18; headB.add(teeth);
+    // tiny goatee
+    const goatee = sh(new THREE.Mesh(displace(new THREE.SphereGeometry(0.016, 24, 16), (p) => fbm(p.x * 200, p.y * 200, p.z * 200, 2) * 0.003), MB.afro)); goatee.position.set(0, -0.112, 0.098); goatee.scale.set(1.1, 1.3, 0.7); headB.add(goatee); }
+  // the afro: GIANT curly sphere, pulled back off the face to form a hairline
+  { const R = 0.235, g = new THREE.SphereGeometry(R, 112, 84);
+    displace(g, (p, n) => {
+      const front = smooth(0.12, 0.6, n.z) * smooth(0.45, -0.1, n.y);
+      return -R * 0.55 * front + fbm(p.x * 14, p.y * 14, p.z * 14, 3) * 0.024 + (1 - Math.abs(noise3(p.x * 44, p.y * 44, p.z * 44))) * 0.014;
+    });
+    afro = sh(new THREE.Mesh(g, MB.afro)); afro.scale.copy(AFRO_S); afro.position.set(0, AFRO_Y, -0.05); headB.add(afro);
+    // afro pick comb stuck in the side, with a fist-shaped handle
+    const pick = new THREE.Group(); pick.position.set(0.15, 0.2, 0.03); pick.rotation.set(0.12, 0, -0.75); afro.add(pick);
+    const handle = sh(new THREE.Mesh(new RoundedBoxGeometry(0.05, 0.075, 0.016, 3, 0.007), MB.pick)); handle.position.y = 0.05; pick.add(handle);
+    const fist = sh(new THREE.Mesh(displace(new THREE.SphereGeometry(0.026, 24, 16), (p) => Math.max(0, p.z) * 0.3 * Math.abs(Math.sin(p.x * 160))), MB.pick)); fist.position.y = 0.1; fist.scale.set(1.1, 0.9, 0.7); pick.add(fist);
+    for (let i = 0; i < 6; i++) { const tooth = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.0028, 0.0018, 0.08, 6), MB.pick)); tooth.position.set(-0.02 + i * 0.008, -0.025, 0); pick.add(tooth); } }
+  // sweatband
+  { const band = sh(new THREE.Mesh(displace(new THREE.TorusGeometry(0.108, 0.018, 20, 72), (p) => fbm(p.x * 30, p.y * 30, p.z * 30, 2) * 0.002), MB.band));
+    band.rotation.x = Math.PI / 2 - 0.08; band.scale.set(0.97, 1.03, 1); band.position.set(0, 0.07, -0.002); headB.add(band); }
+}
+
+/* ------------------------------------------------------------------ *
+ *  Backyard: reflective patio tiles, lawn, kettle grill + sausages, fence, bushes
+ * ------------------------------------------------------------------ */
+const PatioShader = {
+  name: 'PatioReflector',
+  uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, uTime: { value: 0 }, uStrength: { value: 1 } },
+  vertexShader: /* glsl */`
+    uniform mat4 textureMatrix; varying vec4 vUv; varying vec3 vWorld;
+    #include <common>
+    #include <logdepthbuf_pars_vertex>
+    void main() { vUv = textureMatrix * vec4(position, 1.0); vWorld = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    #include <logdepthbuf_vertex>
+    }`,
+  fragmentShader: /* glsl */`
+    uniform vec3 color; uniform sampler2D tDiffuse; uniform float uStrength; varying vec4 vUv; varying vec3 vWorld;
+    #include <logdepthbuf_pars_fragment>
+    float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
+    void main() {
+      #include <logdepthbuf_fragment>
+      vec2 p = vWorld.xz * 2.0;                       // 50 cm tiles
+      vec2 cell = floor(p), f = fract(p);
+      float grout = 1.0 - smoothstep(0.0, 0.025, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
+      float tileVar = h2(cell);
+      float speck = n2(vWorld.xz * 60.0) * 0.5 + n2(vWorld.xz * 14.0) * 0.5;
+      vec3 tile = color * (0.85 + 0.25 * tileVar) * (0.9 + 0.2 * speck);
+      // tiles are slightly uneven: each one tilts its reflection a bit
+      vec2 wob = (vec2(h2(cell + 3.1), h2(cell + 7.7)) - 0.5) * 0.006 + (vec2(n2(vWorld.xz * 30.0), n2(vWorld.xz * 30.0 + 5.0)) - 0.5) * 0.002;
+      vec4 uv = vUv; uv.xy += wob * uv.w;
+      vec3 refl = texture2DProj(tDiffuse, uv).rgb;
+      vec3 V = normalize(cameraPosition - vWorld);
+      float fres = 0.04 + 0.96 * pow(1.0 - clamp(V.y, 0.0, 1.0), 5.0);
+      float k = clamp(0.12 + fres * 0.85, 0.0, 1.0) * uStrength * (1.0 - grout) * (0.75 + 0.25 * tileVar);
+      vec3 c = mix(tile, refl, k);
+      c = mix(c, vec3(0.06, 0.05, 0.045), grout * 0.85);
+      gl_FragColor = vec4(c, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+};
+const PATIO = 2.6;
+const reflector = new Reflector(new THREE.PlaneGeometry(PATIO * 2, PATIO * 2), {
+  color: 0xb06848, textureWidth: Math.floor(innerWidth * DPR * 0.4), textureHeight: Math.floor(innerHeight * DPR * 0.4), clipBias: 0.003, shader: PatioShader,
+});
+reflector.rotation.x = -Math.PI / 2; scene.add(reflector);
+const shadowCatcher = new THREE.Mesh(new THREE.PlaneGeometry(PATIO * 2, PATIO * 2), new THREE.ShadowMaterial({ opacity: 0.5 }));
+shadowCatcher.rotation.x = -Math.PI / 2; shadowCatcher.position.y = 0.002; shadowCatcher.receiveShadow = true; scene.add(shadowCatcher);
+// lawn
+{
+  const g = new THREE.PlaneGeometry(80, 80, 64, 64); g.rotateX(-Math.PI / 2);
+  const pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i); const edge = Math.max(Math.abs(x), Math.abs(z)); pos.setY(i, -0.03 + smooth(PATIO + 0.5, PATIO + 6, edge) * fbm(x * 0.15, 0, z * 0.15, 4) * 0.8); }
+  g.computeVertexNormals();
+  const lawn = new THREE.Mesh(g, M.grass); lawn.receiveShadow = true; scene.add(lawn);
+}
+// kettle grill with glowing coals and sausages
+const grill = new THREE.Group(); grill.position.set(0.78, 0, 0.42); scene.add(grill);
+const GRILL_TOP = 0.74;
+{
+  const bowl = sh(new THREE.Mesh(new THREE.SphereGeometry(0.27, 64, 32, 0, TAU, Math.PI / 2, Math.PI / 2), M.grillBlack)); bowl.position.y = GRILL_TOP; bowl.material.side = THREE.DoubleSide; grill.add(bowl);
+  for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + 0.3; grill.add(limb(new THREE.Vector3(Math.cos(a) * 0.16, GRILL_TOP - 0.2, Math.sin(a) * 0.16), new THREE.Vector3(Math.cos(a) * 0.26, 0.02, Math.sin(a) * 0.26), 0.012, M.steel)); }
+  const rim = sh(new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.008, 8, 64), M.steel)); rim.rotation.x = Math.PI / 2; rim.position.y = GRILL_TOP; grill.add(rim);
+  for (let i = -6; i <= 6; i++) { const len = 2 * Math.sqrt(Math.max(0, 0.26 * 0.26 - (i * 0.04) ** 2)); const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, len, 6), M.steel); bar.rotation.z = Math.PI / 2; bar.position.set(0, GRILL_TOP - 0.005, i * 0.04); grill.add(bar); }
+  const coalGeo = displace(new THREE.IcosahedronGeometry(1, 1), (p) => fbm(p.x * 2, p.y * 2, p.z * 2, 2) * 0.3);
+  const coals = new THREE.InstancedMesh(coalGeo, M.coal, 40); const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), v = new THREE.Vector3();
+  for (let i = 0; i < 40; i++) { const a = rand() * TAU, r = Math.sqrt(rand()) * 0.18; v.set(Math.cos(a) * r, GRILL_TOP - 0.11 + rand() * 0.03, Math.sin(a) * r); q.setFromEuler(new THREE.Euler(rand() * 6, rand() * 6, 0)); const k = 0.02 + rand() * 0.015; s.set(k, k, k); coals.setMatrixAt(i, m4.compose(v, q, s)); }
+  grill.add(coals);
+  grillLight.position.set(0, GRILL_TOP - 0.02, 0); grill.add(grillLight);
+  const sGeo = displace(new THREE.CapsuleGeometry(0.022, 0.15, 12, 24), (p) => fbm(p.x * 30, p.y * 30, p.z * 30, 2) * 0.002);
+  [[-0.06, 0.02, 0.3, M.sausage], [0.0, -0.06, -0.15, M.sausage], [0.07, 0.05, 0.1, M.burnt], [0.02, 0.12, 0.6, M.sausage]].forEach(([x, z, ry, mat]) => { const sg = sh(new THREE.Mesh(sGeo, mat)); sg.rotation.set(0, ry, Math.PI / 2); sg.position.set(x, GRILL_TOP + 0.018, z); grill.add(sg); });
+  // wooden side table + ketchup (one group so it can be shoved)
+  const tbl = new THREE.Group(); tbl.position.set(-0.95, 0, 0.2); scene.add(tbl); window.__table = tbl;
+  const top = sh(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.04, 0.3), M.wood)); top.position.y = 0.62; tbl.add(top);
+  for (const [x, z] of [[-0.15, -0.12], [0.15, -0.12], [-0.15, 0.12], [0.15, 0.12]]) tbl.add(limb(new THREE.Vector3(x, 0, z), new THREE.Vector3(x, 0.6, z), 0.015, M.wood));
+  const ketchup = sh(new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.1, 8, 24), new THREE.MeshPhysicalMaterial({ color: 0xd0201a, roughness: 0.15, clearcoat: 1 }))); ketchup.position.set(-0.05, 0.72, -0.02); tbl.add(ketchup);
+  const cap = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.03, 0.04, 16), new THREE.MeshStandardMaterial({ color: 0xf0f0f0, roughness: 0.4 }))); cap.position.set(-0.05, 0.8, -0.02); tbl.add(cap);
+}
+// wooden fence
+{
+  const plank = new THREE.BoxGeometry(0.18, 1.7, 0.03, 2, 12, 1);
+  displace(plank, (p, n) => fbm(p.x * 6, p.y * 6, p.z * 6, 3) * 0.004);
+  const n = 50, im = new THREE.InstancedMesh(plank, M.wood, n * 2); const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
+  let k = 0;
+  for (let i = 0; i < n; i++) { v.set(-4.6 + i * 0.19, 0.82 + (rand() - 0.5) * 0.04, -3.2); q.setFromEuler(new THREE.Euler(0, 0, (rand() - 0.5) * 0.02)); im.setMatrixAt(k++, m4.compose(v, q, s)); }
+  for (let i = 0; i < n; i++) { v.set(-4.6, 0.82, -3.2 + i * 0.19); q.setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)); im.setMatrixAt(k++, m4.compose(v.clone(), q, s)); }
+  im.castShadow = im.receiveShadow = true; scene.add(im);
+}
+// round bushes (noise-displaced, translucent leaves)
+{
+  for (const [x, z, r] of [[-3.8, -2.5, 0.7], [-2.6, -2.7, 0.5], [2.6, -2.6, 0.8], [3.8, -2.0, 0.55], [-3.9, -0.8, 0.5], [3.3, 1.2, 0.45]]) {
+    const g = displace(new THREE.IcosahedronGeometry(r, 5), (p) => fbm(p.x * 2.5, p.y * 2.5, p.z * 2.5, 4) * r * 0.35 + Math.abs(noise3(p.x * 9, p.y * 9, p.z * 9)) * r * 0.08);
+    const b = sh(new THREE.Mesh(g, M.leaf)); b.position.set(x, r * 0.55, z); b.scale.y = 0.85; scene.add(b);
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ *  Post: MSAA scene target with depth → volumetric haze + grill smoke raymarch → bloom → output
+ * ------------------------------------------------------------------ */
+let renderScale = DPR; // adjusted at runtime by the dynamic-resolution controller
+const mkRT = () => { const w = Math.floor(innerWidth * renderScale), h = Math.floor(innerHeight * renderScale); return new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(w, h) }); };
+let sceneRT = mkRT();
+const composer = new EffectComposer(renderer);
+composer.setPixelRatio(DPR); composer.setSize(innerWidth, innerHeight);
+
+const FogShader = {
+  uniforms: {
+    tScene: { value: null }, tDepth: { value: null },
+    uProjInv: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() },
+    uTime: { value: 0 }, uOn: { value: 1 },
+    uSunDir: { value: new THREE.Vector3() }, uSunColor: { value: new THREE.Color(0xffa060) }, uFogColor: { value: new THREE.Color(0x6a5a78) },
+    uGrillPos: { value: new THREE.Vector3() }, uGrillColor: { value: new THREE.Color(0xff6a20) },
+  },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */`
+    uniform sampler2D tScene, tDepth; uniform mat4 uProjInv, uCamWorld; uniform vec3 uCamPos, uSunDir, uSunColor, uFogColor, uGrillPos, uGrillColor;
+    uniform float uTime, uOn; varying vec2 vUv;
+    float hash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+    float vnoise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);
+      return mix(mix(mix(hash(i), hash(i+vec3(1,0,0)), f.x), mix(hash(i+vec3(0,1,0)), hash(i+vec3(1,1,0)), f.x), f.y),
+                 mix(mix(hash(i+vec3(0,0,1)), hash(i+vec3(1,0,1)), f.x), mix(hash(i+vec3(0,1,1)), hash(i+vec3(1,1,1)), f.x), f.y), f.z); }
+    float fbm(vec3 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 2; i++){ s += a * vnoise(p); p = p * 2.03 + vec3(1.7, 9.2, 3.1); a *= 0.5; } return s; }
+    float hg(float c, float g){ float g2 = g*g; return (1.0 - g2) / (12.566 * pow(1.0 + g2 - 2.0*g*c, 1.5)); }
+    void main(){
+      vec4 col = texture2D(tScene, vUv);
+      if (uOn < 0.5) { gl_FragColor = col; return; }
+      float d = texture2D(tDepth, vUv).x;
+      vec4 vp = uProjInv * vec4(vUv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); vp /= vp.w;
+      vec3 wp = (uCamWorld * vec4(vp.xyz, 1.0)).xyz;
+      vec3 rd = wp - uCamPos; float tMax = length(rd); rd /= tMax;
+      if (d >= 0.99999) tMax = 60.0;
+      float phase = hg(dot(rd, uSunDir), 0.6) * 8.0 + 0.3;
+
+      // 1) grill smoke: raymarch ONLY inside the plume's bounding box (most pixels skip this entirely)
+      vec3 bmin = uGrillPos + vec3(-0.6, -0.05, -0.6), bmax = uGrillPos + vec3(1.4, 2.6, 0.9);
+      vec3 inv = 1.0 / rd;
+      vec3 t0 = (bmin - uCamPos) * inv, t1 = (bmax - uCamPos) * inv;
+      vec3 tn = min(t0, t1), tf = max(t0, t1);
+      float tIn = max(max(tn.x, tn.y), max(tn.z, 0.0)), tOut = min(min(tf.x, tf.y), min(tf.z, tMax));
+      vec3 scatS = vec3(0.0); float TS = 1.0;
+      if (tOut > tIn) {
+        const int STEPS = 12;
+        float dt = (tOut - tIn) / float(STEPS);
+        float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        for (int i = 0; i < STEPS; i++) {
+          vec3 p = uCamPos + rd * (tIn + (float(i) + jitter) * dt);
+          float hy = p.y - uGrillPos.y;
+          vec2 c = p.xz - uGrillPos.xz - vec2(hy * 0.35 + sin(hy * 2.0 + uTime * 0.7) * 0.08, hy * 0.1);
+          float rad = 0.12 + hy * 0.22;
+          float plume = exp(-dot(c, c) / (rad * rad)) * smoothstep(-0.02, 0.15, hy) * exp(-max(hy, 0.0) * 0.55);
+          if (plume < 0.01) continue;
+          float smoke = plume * 1.8 * smoothstep(0.3, 0.75, fbm(vec3(c * 5.0, hy * 3.0 - uTime * 0.9)));
+          vec3 gv = uGrillPos - p;
+          vec3 Li = uFogColor * 0.35 + uSunColor * phase * 0.2 + uGrillColor * (0.8 / (1.0 + dot(gv, gv) * 14.0));
+          Li = Li * vec3(0.9, 0.9, 0.95) + vec3(0.06);
+          float a = smoke * dt;
+          scatS += TS * Li * a; TS *= exp(-a);
+        }
+      }
+      col.rgb = col.rgb * TS + scatS;
+
+      // 2) evening haze: exact integral of an exponential height fog (no loop)
+      const float A = 0.035, B = 0.7;
+      float y0 = max(uCamPos.y, 0.0), ry = rd.y;
+      float od = abs(ry) > 1e-3 ? A / (B * ry) * (exp(-B * y0) - exp(-B * (y0 + ry * tMax))) : A * exp(-B * y0) * tMax;
+      float n = vnoise(vec3(vUv * 6.0, uTime * 0.05));       // gentle 2D variation so it isn't flat
+      float TH = exp(-max(od, 0.0) * (0.75 + 0.5 * n));
+      vec3 LiH = uFogColor * 0.35 + uSunColor * phase * 0.2;
+      gl_FragColor = vec4(col.rgb * TH + LiH * (1.0 - TH), col.a);
+    }`,
+};
+const fogPass = new ShaderPass(FogShader, 'tUnused');
+fogPass.uniforms.tScene.value = sceneRT.texture; fogPass.uniforms.tDepth.value = sceneRT.depthTexture;
+composer.addPass(fogPass);
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.35, 0.4, 1.2));
+composer.addPass(new OutputPass());
+
+/* ------------------------------------------------------------------ *
+ *  Toggles
+ * ------------------------------------------------------------------ */
+const FX = {
+  noise: on => setDisplacement(on),
+  normal: on => allMats.forEach(m => m.normalScale.setScalar(on ? m.userData.ns : 0)),
+  rough: on => allMats.forEach(m => { m.roughnessMap = on ? m.userData.roughMap : null; m.needsUpdate = true; }),
+  ao: on => allMats.forEach(m => m.aoMapIntensity = on ? 1 : 0),
+  shadow: on => { sun.castShadow = on; },
+  sss: on => G.uSSSOn.value = on ? 1 : 0,
+  refl: on => reflector.material.uniforms.uStrength.value = on ? 1 : 0,
+  rim: on => G.uRimOn.value = on ? 1 : 0,
+  fog: on => fogPass.uniforms.uOn.value = on ? 1 : 0,
+  spin: on => controls.autoRotate = on,
+};
+document.querySelectorAll('#fx input').forEach(el => el.addEventListener('change', () => FX[el.dataset.fx](el.checked)));
+
+
+/* ------------------------------------------------------------------ *
+ *  Character physics — fixed 120 Hz step, plain-object state, meshes are only the view
+ *  Laws kept: g = 9.81 m/s², acceleration limited by ground friction (μs·g), momentum-conserving
+ *  impulses between bodies, kinetic friction slows shoved props, no air control, v₀ = √(2gh) jumps.
+ * ------------------------------------------------------------------ */
+const GRAV = 9.81, MU_S = 0.8, STEP = 1 / 120;
+const WALK = 1.1, RUN = 2.6;                         // m/s — short legs, big belly
+const JUMP_H = 0.28;                                 // m of clearance (he's 110 kg)
+function groundHeight(x, z) {
+  const edge = Math.max(Math.abs(x), Math.abs(z));
+  if (edge <= PATIO) return 0;
+  return -0.03 + smooth(PATIO + 0.5, PATIO + 6, edge) * fbm(x * 0.15, 0, z * 0.15, 4) * 0.8;
+}
+const player = { pos: new THREE.Vector3(0, 0, 0.3), prev: new THREE.Vector3(0, 0, 0.3), vel: new THREE.Vector3(), yaw: -0.15, prevYaw: -0.15, yawRate: 0,
+                 r: 0.36, mass: 110, onGround: true, accel: new THREE.Vector3(), landing: 0, walk: WALK, run: RUN, aWalk: 4.0, aRun: 6.5, jumpH: JUMP_H, homeYaw: -0.15 };
+// Dex: a lighter body (65 kg). Bump into him and momentum shoves him; friction stops him and his legs step to recover.
+const dexBody = { pos: new THREE.Vector3(-0.7, 0, 1.35), prev: new THREE.Vector3(-0.7, 0, 1.35), vel: new THREE.Vector3(), yaw: 0.55, prevYaw: 0.55, yawRate: 0, homeYaw: 0.55,
+                  r: 0.27, mass: 65, onGround: true, accel: new THREE.Vector3(), landing: 0, walk: 1.3, run: 3.4, aWalk: 5, aRun: 8, jumpH: 0.4 };
+let controlled = player;                         // press C (or the SWITCH button) to swap between Bobo and Dex
+// pushable props (circle colliders on the ground plane)
+const props = [
+  { obj: grill, r: 0.3, mass: 18, vel: new THREE.Vector3() },
+  { obj: window.__table, r: 0.27, mass: 8, vel: new THREE.Vector3() },
+];
+props.forEach(p => { p.pos = p.obj.position.clone(); p.prev = p.pos.clone(); });
+const bushes = [[-3.8, -2.5, 0.7], [-2.6, -2.7, 0.5], [2.6, -2.6, 0.8], [3.8, -2.0, 0.55], [-3.9, -0.8, 0.5], [3.3, 1.2, 0.45]].map(([x, z, r]) => ({ x, z, r: r * 0.9 }));
+const BOUNDS = { minX: -4.55, maxX: 4.4, minZ: -3.15, maxZ: 4.4 };   // fence planes + yard edge
+
+const keys = new Set();
+let jumpQueued = false;
+addEventListener('keydown', e => {
+  keys.add(e.code);
+  if (e.code === 'Space' && !e.repeat) jumpQueued = true;
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+});
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+
+// --- on-screen joystick (analog) + jump button; shown automatically on touch devices
+const touch = { x: 0, y: 0, mag: 0, active: false, id: null };
+{
+  const stick = document.getElementById('stick'), knob = document.getElementById('knob'), jumpBtn = document.getElementById('jumpBtn'), fxBtn = document.getElementById('fxToggle');
+  const enableTouch = () => document.body.classList.add('touch-mode');
+  if (matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0) enableTouch();
+  addEventListener('pointerdown', e => { if (e.pointerType === 'touch') enableTouch(); }, { capture: true });
+  const R = 50;                                     // px of knob travel
+  const moveTo = (e) => {
+    const r = stick.getBoundingClientRect();
+    let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+    const d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    const m = Math.min(1, d / R), dead = 0.12;
+    touch.mag = m < dead ? 0 : (m - dead) / (1 - dead);
+    touch.x = d > 0 ? dx / Math.max(d, 1e-6) : 0; touch.y = d > 0 ? -dy / Math.max(d, 1e-6) : 0;   // up on screen = forward
+    stick.classList.toggle('running', touch.mag > 0.85);
+  };
+  const release = (e) => {
+    if (e.pointerId !== touch.id) return;
+    touch.active = false; touch.id = null; touch.mag = 0; touch.x = touch.y = 0;
+    knob.style.transform = ''; stick.classList.remove('running');
+  };
+  stick.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); touch.active = true; touch.id = e.pointerId; stick.setPointerCapture(e.pointerId); moveTo(e); });
+  stick.addEventListener('pointermove', e => { if (e.pointerId === touch.id) { e.preventDefault(); moveTo(e); } });
+  stick.addEventListener('pointerup', release); stick.addEventListener('pointercancel', release); stick.addEventListener('lostpointercapture', release);
+  jumpBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); jumpQueued = true; jumpBtn.classList.add('down'); if (navigator.vibrate) navigator.vibrate(12); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) jumpBtn.addEventListener(ev, () => jumpBtn.classList.remove('down'));
+  fxBtn.addEventListener('click', () => { const open = document.body.classList.toggle('fx-open'); fxBtn.setAttribute('aria-expanded', open); });
+  for (const el of [stick, jumpBtn]) el.addEventListener('contextmenu', e => e.preventDefault());
+}
+// --- switch which character you control (C key or the SWITCH button)
+function switchCharacter() {
+  const idle = controlled; idle.homeYaw = idle.yaw;
+  controlled = controlled === player ? dexBody : player;
+  const btn = document.getElementById('switchBtn');
+  btn.textContent = controlled === player ? 'SWITCH TO DEX' : 'SWITCH TO BOBO';
+  document.body.classList.toggle('playing-dex', controlled === dexBody);
+}
+addEventListener('keydown', e => { if (e.code === 'KeyC' && !e.repeat) switchCharacter(); });
+document.getElementById('switchBtn').addEventListener('click', (e) => { e.currentTarget.blur(); switchCharacter(); });
+
+function collideStatic(b) {
+  // fence / yard bounds: push out, kill the velocity component into the wall (inelastic)
+  if (b.pos.x < BOUNDS.minX + b.r) { b.pos.x = BOUNDS.minX + b.r; b.vel.x = Math.max(0, b.vel.x); }
+  if (b.pos.x > BOUNDS.maxX - b.r) { b.pos.x = BOUNDS.maxX - b.r; b.vel.x = Math.min(0, b.vel.x); }
+  if (b.pos.z < BOUNDS.minZ + b.r) { b.pos.z = BOUNDS.minZ + b.r; b.vel.z = Math.max(0, b.vel.z); }
+  if (b.pos.z > BOUNDS.maxZ - b.r) { b.pos.z = BOUNDS.maxZ - b.r; b.vel.z = Math.min(0, b.vel.z); }
+  for (const c of bushes) {
+    const dx = b.pos.x - c.x, dz = b.pos.z - c.z, d = Math.hypot(dx, dz), min = b.r + c.r;
+    if (d < min && d > 1e-6) { const nx = dx / d, nz = dz / d; b.pos.x += nx * (min - d); b.pos.z += nz * (min - d); const vn = b.vel.x * nx + b.vel.z * nz; if (vn < 0) { b.vel.x -= vn * nx; b.vel.z -= vn * nz; } }
+  }
+}
+function collidePair(a, b, e = 0.15) {
+  // circle–circle with mass-weighted separation and a momentum-conserving impulse
+  const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz), min = a.r + b.r;
+  if (d >= min || d < 1e-6) return;
+  const nx = dx / d, nz = dz / d, ia = 1 / a.mass, ib = 1 / b.mass, pen = min - d;
+  a.pos.x -= nx * pen * ia / (ia + ib); a.pos.z -= nz * pen * ia / (ia + ib);
+  b.pos.x += nx * pen * ib / (ia + ib); b.pos.z += nz * pen * ib / (ia + ib);
+  const vrel = (b.vel.x - a.vel.x) * nx + (b.vel.z - a.vel.z) * nz;
+  if (vrel < 0) { const j = -(1 + e) * vrel / (ia + ib); a.vel.x -= nx * j * ia; a.vel.z -= nz * j * ia; b.vel.x += nx * j * ib; b.vel.z += nz * j * ib; }
+}
+const _fwd = new THREE.Vector3(), _right = new THREE.Vector3(), _wish = new THREE.Vector3(), _tgt = new THREE.Vector3();
+const NO_WISH = new THREE.Vector3();
+const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+// one body, one fixed step: ground acceleration limited by static friction (|a| ≤ μs·g), gravity, ground contact
+function integrateBody(b, wish, wishSpeed, jump, dt) {
+  b._vx0 = b.vel.x; b._vz0 = b.vel.z;
+  if (b.onGround) {
+    const run = wishSpeed > b.walk + 0.01;
+    _tgt.copy(wish).multiplyScalar(wishSpeed);
+    const dvx = _tgt.x - b.vel.x, dvz = _tgt.z - b.vel.z, dv = Math.hypot(dvx, dvz);
+    const aMax = Math.min(MU_S * GRAV, wish.lengthSq() > 0 ? (run ? b.aRun : b.aWalk) : 6.0);
+    const k = dv > 1e-6 ? Math.min(1, aMax * dt / dv) : 0;
+    b.vel.x += dvx * k; b.vel.z += dvz * k;
+    if (jump) { b.vel.y = Math.sqrt(2 * GRAV * b.jumpH); b.onGround = false; }
+  }
+  // no air control: only gravity acts in flight
+  b.vel.y -= GRAV * dt;
+  b.pos.addScaledVector(b.vel, dt);
+  const gy = groundHeight(b.pos.x, b.pos.z);
+  if (b.pos.y <= gy || (b.onGround && b.pos.y - gy < 0.06 && b.vel.y <= 0)) {
+    if (!b.onGround) b.landing = Math.max(b.landing, -b.vel.y);   // impact speed for the leg spring + belly
+    b.pos.y = gy; b.vel.y = 0; b.onGround = true;
+  } else b.onGround = false;
+}
+// after collisions: the acceleration actually achieved (→ body lean), then turn toward `face` at a finite rate
+function settleBody(b, face, run, dt) {
+  b.accel.set((b.vel.x - b._vx0) / dt, 0, (b.vel.z - b._vz0) / dt);
+  const dy = wrapA(face - b.yaw);
+  const maxTurn = (run ? 5 : 6) * dt; const turn = Math.max(-maxTurn, Math.min(maxTurn, dy));
+  b.yaw += turn; b.yawRate = turn / dt;
+}
+function physicsStep(dt) {
+  const p = controlled, d = controlled === player ? dexBody : player;   // p = the one you drive, d = the one idling
+  p.prev.copy(p.pos); p.prevYaw = p.yaw; d.prev.copy(d.pos); d.prevYaw = d.yaw;
+  for (const o of props) o.prev.copy(o.pos);
+  // input relative to the camera
+  _fwd.subVectors(controls.target, camera.position); _fwd.y = 0; _fwd.normalize();
+  _right.crossVectors(_fwd, UP);
+  _wish.set(0, 0, 0);
+  if (keys.has('KeyW') || keys.has('ArrowUp')) _wish.add(_fwd);
+  if (keys.has('KeyS') || keys.has('ArrowDown')) _wish.sub(_fwd);
+  if (keys.has('KeyD') || keys.has('ArrowRight')) _wish.add(_right);
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) _wish.sub(_right);
+  let wishSpeed = 0;
+  if (_wish.lengthSq() > 0) { _wish.normalize(); wishSpeed = (keys.has('ShiftLeft') || keys.has('ShiftRight')) ? p.run : p.walk; }
+  else if (touch.mag > 0) {
+    // analog stick: small push = slow walk, ~85 % = full walk, past that blends into a run
+    _wish.copy(_fwd).multiplyScalar(touch.y).addScaledVector(_right, touch.x).normalize();
+    wishSpeed = touch.mag <= 0.85 ? p.walk * (0.25 + 0.75 * touch.mag / 0.85) : lerp(p.walk, p.run, (touch.mag - 0.85) / 0.15);
+  }
+  const run = wishSpeed > p.walk + 0.01;
+  integrateBody(p, _wish, wishSpeed, jumpQueued, dt); jumpQueued = false;
+  integrateBody(d, NO_WISH, 0, false, dt);            // the idle one stands their ground: friction brakes any shove
+  // props: kinetic friction μk·g decelerates them until they stop
+  for (const o of props) {
+    const sp = Math.hypot(o.vel.x, o.vel.z), dec = 0.5 * GRAV * dt;
+    if (sp <= dec) o.vel.set(0, 0, 0); else o.vel.multiplyScalar((sp - dec) / sp);
+    o.pos.addScaledVector(o.vel, dt);
+  }
+  for (const o of props) { collidePair(p, o); collidePair(d, o); }
+  collidePair(props[0], props[1]);
+  collidePair(p, d);                                   // momentum-conserving bump between uncle and nephew
+  collideStatic(p); collideStatic(d); props.forEach(collideStatic);
+  const sp = Math.hypot(p.vel.x, p.vel.z);
+  settleBody(p, sp > 0.15 ? Math.atan2(p.vel.x, p.vel.z) : (_wish.lengthSq() > 0 ? Math.atan2(_wish.x, _wish.z) : p.yaw), run, dt);
+  // the idle one turns to watch the other when they come close, otherwise keeps facing where they were
+  const bx = p.pos.x - d.pos.x, bz = p.pos.z - d.pos.z;
+  settleBody(d, Math.hypot(bx, bz) < 2.4 ? Math.atan2(bx, bz) : d.homeYaw, false, dt);
+}
+
+/* ------------------------------------------------------------------ *
+ *  Procedural gait (shared by Bobo and Dex): planted feet never slide; swing feet land where the hips
+ *  will be mid-stance. Distances scale with leg length (K = 1 for Bobo's legs).
+ * ------------------------------------------------------------------ */
+const _v = new THREE.Vector3(), _h = new THREE.Vector3(), _w = new THREE.Vector3();
+function makeWalker(o) {
+  const K = (o.L1 + o.L2) / 0.495;
+  return Object.assign({ K, settleDur: 0.28 * Math.sqrt(K), waddle: 1, hipOffset: 0, onStep: null, runLo: 1.5, runHi: 2.3,
+    gait: { phase: 0, run: 0, speed: 0, bob: 0, crouch: 0, crouchV: 0, lean: 0, bank: 0, moving: false } }, o);
+}
+function homeOf(W, leg, out) { out.set(leg.sx * W.hipX, 0, W.hipZ); W.root.localToWorld(out); out.y = groundHeight(out.x, out.z); return out; }
+function solveLeg(W, leg, ankleWorld, footPitch, footYaw) {
+  const { L1, L2 } = W;
+  _v.copy(ankleWorld); W.upper.worldToLocal(_v); _v.sub(leg.hip.position);
+  let d = _v.length(); const maxD = L1 + L2 - 0.003;
+  if (d > maxD) { _v.multiplyScalar(maxD / d); d = maxD; }
+  d = Math.max(d, 0.3 * (L1 + L2));
+  const roll = THREE.MathUtils.clamp(Math.atan2(_v.x, -_v.y), -0.6, 0.6), dn = Math.hypot(_v.x, _v.y), alpha = Math.atan2(_v.z, dn);
+  const a1 = Math.acos(THREE.MathUtils.clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1));
+  const k = Math.acos(THREE.MathUtils.clamp((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1));
+  leg.hip.rotation.set(-(alpha + a1), 0, roll);
+  leg.knee.rotation.x = Math.PI - k;
+  // keep the sole parallel to the ground: cancel thigh + shin + body lean, then add the gait pitch
+  leg.ankle.rotation.set((alpha + a1) - (Math.PI - k) - W.gait.lean + footPitch, footYaw, -roll - W.gait.bank);
+}
+function initFeet(W) { W.root.position.copy(W.phys.pos); W.root.rotation.y = W.phys.yaw; W.root.updateMatrixWorld(true); for (const l of W.legs) { homeOf(W, l, l.plant); l.foot.copy(l.plant); l.plantYaw = W.phys.yaw; } }
+
+function updateWalker(W, dt, renderPos, renderYaw) {
+  const p = W.phys, g = W.gait, K = W.K, sp = Math.hypot(p.vel.x, p.vel.z), spN = sp / K;
+  g.speed = sp;
+  g.run = THREE.MathUtils.damp(g.run, smooth(W.runLo, W.runHi, sp), 6, dt);
+  const moving = sp > 0.08 && p.onGround;
+  const freq = moving ? lerp(0.9 + 0.45 * spN, 1.2 + 0.27 * spN, g.run) : 0;     // cycles / s
+  const duty = lerp(0.6, 0.38, g.run);                                            // stance fraction (run < 0.5 → flight phase)
+  const swingFrac = 1 - duty, swingDur = swingFrac / Math.max(freq, 1e-3), stanceDur = duty / Math.max(freq, 1e-3);
+  if (moving && !g.moving && !W.legs.some(l => l.swinging)) {
+    // starting to walk: always lead with the foot that is further behind, at the start of its swing
+    const dx = p.vel.x / sp, dz = p.vel.z / sp;
+    const back = W.legs.map(l => (l.plant.x - renderPos.x) * dx + (l.plant.z - renderPos.z) * dz);
+    const lead = back[0] <= back[1] ? 0 : 1;
+    g.phase = lead === 0 ? 0 : 0.5;
+    W.legs.forEach(l => { l.prevLp = 0.99; });
+  }
+  g.moving = moving;
+  g.phase = (g.phase + freq * Math.min(dt, 1 / 30)) % 1;                       // a frame hitch never skips a step
+
+  // body attitude from real accelerations: lean = atan(a_forward / g), bank = atan(a_lateral / g)
+  const fwdX = Math.sin(renderYaw), fwdZ = Math.cos(renderYaw);
+  const aF = p.onGround ? p.accel.x * fwdX + p.accel.z * fwdZ : 0;
+  const aL = p.onGround ? p.accel.x * fwdZ - p.accel.z * fwdX : 0;
+  g.lean = THREE.MathUtils.damp(g.lean, THREE.MathUtils.clamp(Math.atan2(aF, GRAV) * 0.8 + spN * 0.04, -0.25, 0.3), 8, dt);
+  g.bank = THREE.MathUtils.damp(g.bank, THREE.MathUtils.clamp(-Math.atan2(aL, GRAV) * 0.5, -0.18, 0.18), 8, dt);
+
+  W.root.position.copy(renderPos); W.root.rotation.y = renderYaw; W.root.updateMatrixWorld(true);
+
+  const lift = lerp(0.07, 0.13, g.run) * K;
+  W.legs.forEach((l, i) => {
+    homeOf(W, l, _h);
+    if (!p.onGround) {                       // airborne: tuck the feet under the hips
+      l.swinging = false;
+      _w.set(l.sx * W.hipX, 0, 0.06 * K); W.root.localToWorld(_w); _w.y = renderPos.y + 0.12 * K + Math.max(0, p.vel.y) * 0.05;
+      l.foot.lerp(_w, 1 - Math.exp(-14 * dt)); l.pitch = THREE.MathUtils.damp(l.pitch, -0.2, 10, dt); l.plantYaw = renderYaw;
+      l.plant.copy(l.foot);
+      return;
+    }
+    if (l.plant.y > groundHeight(l.plant.x, l.plant.z) + 0.005 && !l.swinging) {   // just landed: put the foot down where it is
+      l.plant.y = groundHeight(l.plant.x, l.plant.z); l.plantYaw = renderYaw;
+    }
+    const lp = (g.phase + i * 0.5) % 1;
+    const other = W.legs[1 - i];
+    if (!l.swinging) {
+      // planted foot pivots on the spot as the body turns (no sliding, just rotation about the ball of the foot)
+      const yd = wrapA(renderYaw - l.plantYaw);
+      if (Math.abs(yd) > 0.35) l.plantYaw = renderYaw - Math.sign(yd) * 0.35;
+      // comfort check in body space: crossed over, too wide, or too far from the hip → take a corrective step
+      _w.copy(l.plant); W.root.worldToLocal(_w);
+      const lx = _w.x - l.sx * W.hipX, lz = _w.z - W.hipZ, dist = Math.hypot(lx, lz);
+      const crossed = _w.x * l.sx < 0.04 * K, wide = Math.abs(lx) > 0.12 * K, far = dist > 0.2 * K;
+      const emergency = crossed || dist > 0.42 * K;   // beyond a normal stride: the leg would overstretch
+      // walking: the regular cycle re-places the feet, so only an emergency gets an extra step (at the same cadence)
+      // standing: tidy up a wide/far foot with one calm step
+      if (moving ? emergency : ((crossed || wide || far) && !other.swinging)) {
+        l.swinging = true; l.forced = true; l.from.copy(l.plant); l.t = 0; l.dur = moving ? swingDur : W.settleDur;
+      }
+    }
+    if (moving) {
+      if (!l.swinging && lp < swingFrac && (l.prevLp > lp || l.prevLp >= swingFrac)) { l.swinging = true; l.forced = false; l.from.copy(l.plant); l.t = lp / swingFrac; l.dur = swingDur; }
+      if (l.swinging && !l.forced) l.t = lp < swingFrac ? Math.max(l.t, lp / swingFrac) : 1;
+      else if (l.swinging) l.t = Math.min(1, l.t + dt / l.dur);
+      // land ahead of the hips by half a stance so the foot passes under them mid-stance
+      if (l.swinging) { const remain = (1 - l.t) * l.dur; l.to.set(_h.x + p.vel.x * (remain + stanceDur * 0.5), 0, _h.z + p.vel.z * (remain + stanceDur * 0.5)); }
+    } else {
+      // idle: settle one foot at a time back under the hips
+      if (!l.swinging && !other.swinging && (Math.hypot(l.plant.x - _h.x, l.plant.z - _h.z) > 0.06 * K || Math.abs(wrapA(renderYaw - l.plantYaw)) > 0.5)) {
+        l.swinging = true; l.forced = true; l.from.copy(l.plant); l.t = 0; l.dur = W.settleDur;
+      }
+      if (l.swinging) { l.t = Math.min(1, l.t + dt / l.dur); l.to.set(_h.x, 0, _h.z); }
+    }
+    l.prevLp = lp;
+    if (l.swinging) {
+      // keep the landing spot inside a comfortable box around this hip (body space)
+      _w.copy(l.to); W.root.worldToLocal(_w);
+      _w.x = THREE.MathUtils.clamp(_w.x, l.sx * W.hipX - 0.09 * K, l.sx * W.hipX + 0.09 * K);
+      if (_w.x * l.sx < 0.06 * K) _w.x = l.sx * 0.06 * K;
+      _w.z = THREE.MathUtils.clamp(_w.z, -0.28 * K, 0.42 * K); _w.y = 0;
+      W.root.localToWorld(_w); l.to.x = _w.x; l.to.z = _w.z;
+      l.to.y = groundHeight(l.to.x, l.to.z);
+      const e = l.t * l.t * (3 - 2 * l.t);
+      l.foot.lerpVectors(l.from, l.to, e);
+      // the swinging foot passes under its own hip (pull the arc toward the leg line in body space)
+      _w.copy(l.foot); W.root.worldToLocal(_w); _w.x = lerp(_w.x, l.sx * W.hipX, Math.sin(Math.PI * Math.min(1, l.t * 1.3)) * 0.85); _w.y = 0; W.root.localToWorld(_w); l.foot.x = _w.x; l.foot.z = _w.z;
+      l.foot.y += Math.sin(Math.PI * l.t) * (moving ? lift : 0.05 * K);
+      l.pitch = 0.55 * Math.sin(Math.PI * l.t) * (1 - 2 * l.t) * lerp(1, 1.4, g.run);     // toe-off → heel-strike
+      l.plantYaw += wrapA(renderYaw - l.plantYaw) * Math.min(1, e + 0.1);
+      if (l.t >= 1) { l.swinging = false; l.forced = false; l.plant.copy(l.to); l.foot.copy(l.plant); W.onStep?.(W); }
+    } else {
+      l.foot.copy(l.plant);                  // planted: world-locked, no sliding
+      l.pitch = THREE.MathUtils.damp(l.pitch, 0, 12, dt);
+    }
+  });
+
+  // pelvis height: gait bob (inverted pendulum when walking, spring-mass when running) + landing spring
+  const ph = 4 * Math.PI * (g.phase - (swingFrac + duty * 0.5));
+  const bobTarget = moving ? (lerp(0.014 * Math.cos(ph), -0.03 * Math.cos(ph), g.run) - g.run * 0.03) * K : 0;
+  g.bob = THREE.MathUtils.damp(g.bob, bobTarget, 14, dt);
+  if (p.landing > 0) { g.crouchV -= p.landing * 0.35 * K; W.onLand?.(p.landing); p.landing = 0; }
+  g.crouchV += (-220 * g.crouch - 18 * g.crouchV) * dt; g.crouch += g.crouchV * dt;   // legs as a damped spring
+  let hipY = W.hip + g.bob + g.crouch + (p.onGround ? 0 : 0.02) + W.hipOffset;
+  // never ask a leg for more length than it has: lower the hips if a planted foot is far away
+  for (const l of W.legs) {
+    _w.set(l.sx * W.hipX, 0, W.hipZ); W.root.localToWorld(_w);
+    const horiz = Math.hypot(l.foot.x - _w.x, l.foot.z - _w.z), reach = (W.L1 + W.L2) * 0.985;
+    if (p.onGround && horiz < reach) hipY = Math.min(hipY, l.foot.y + W.ankleH + Math.sqrt(reach * reach - horiz * horiz) - renderPos.y);
+  }
+  W.body.position.y = hipY;
+  W.body.rotation.set(g.lean, 0, g.bank + Math.sin(2 * Math.PI * g.phase) * 0.04 * W.waddle * (moving ? 1 - g.run * 0.5 : 0));   // waddle
+  W.body.updateMatrixWorld(true);
+  W.legs.forEach(l => { _w.copy(l.foot); _w.y += W.ankleH; solveLeg(W, l, _w, l.pitch, wrapA(l.plantYaw - renderYaw)); });
+  return { moving, freq };
+}
+const WU = makeWalker({ root: npc, body, upper, legs, phys: player, hip: HIP, L1, L2, ankleH: ANKLE_H, hipX: 0.12, hipZ: 0.02 });
+const gait = WU.gait;
+WU.onStep = (W) => { jig.v -= 0.25 + W.gait.run * 0.4; };
+WU.onLand = (impact) => { jig.v -= impact * 1.6; };
+const WD = makeWalker({ root: dex, body: bodyB, upper: upperB, legs: legsB, phys: dexBody, hip: HIP_B, L1: L1B, L2: L2B, ankleH: ANK_B, hipX: HIPX_B, hipZ: 0, waddle: 0.4, runLo: 1.8, runHi: 3.0 });
+const afroJ = { y: 0, v: 0 };
+WD.onStep = (W) => { afroJ.v -= 0.5 + W.gait.run * 0.6; };
+let dexGroove = 1, dexLook = 0, dexBlink = 1.3, dexBlinkT = -1;
+const dexPos = new THREE.Vector3();
+
+/* ------------------------------------------------------------------ *
+ *  Loop: breathing belly jiggle, mug sips, tong clacks, mustache twitch, blinks, eyebrow wiggles
+ * ------------------------------------------------------------------ */
+const timer = new THREE.Timer(); timer.connect(document);
+const sunWorld = new THREE.Vector3(), grillWorld = new THREE.Vector3();
+let nextBlink = 2, blinkT = -1, sipT = 3, clackT = 1.5;
+const jig = { y: 0, v: 0 };
+let acc = 0;
+const renderPos = new THREE.Vector3(), camGoal = new THREE.Vector3(), camDelta = new THREE.Vector3();
+renderer.setAnimationLoop(() => {
+  timer.update();
+  const dt = Math.min(Math.max(timer.getDelta(), 0), 0.1), t = timer.getElapsed();
+
+  // fixed-step simulation, interpolated rendering
+  acc += dt; let steps = 0;
+  while (acc >= STEP && steps < 12) { physicsStep(STEP); acc -= STEP; steps++; }
+  if (steps === 12) acc = 0;
+  const alpha = acc / STEP;
+  renderPos.lerpVectors(player.prev, player.pos, alpha);
+  const renderYaw = player.prevYaw + Math.atan2(Math.sin(player.yaw - player.prevYaw), Math.cos(player.yaw - player.prevYaw)) * alpha;
+  for (const o of props) o.obj.position.lerpVectors(o.prev, o.pos, alpha);
+
+  const { moving } = updateWalker(WU, dt, renderPos, renderYaw);
+  const idle = !moving && player.onGround && gait.speed < 0.05 && !legs.some(l => l.swinging);
+
+  // breathing + belly: a damped spring driven by breathing, footfalls and landings
+  const breath = Math.sin(t * 1.5);
+  upper.scale.set(1, 1 + breath * 0.004, 1);
+  jig.v += (-160 * jig.y - 6 * jig.v) * dt + Math.cos(t * 1.5) * 0.6 * dt;
+  // sip / clack only while standing still
+  if (idle) { sipT -= dt; if (sipT < -2.2) sipT = 4 + rand() * 4; } else if (sipT < 0) sipT = 1.5;
+  const sip = idle && sipT < 0 ? Math.sin(Math.min(1, -sipT / 2.2) * Math.PI) : 0;
+  clackT -= dt; if (clackT < -0.5) { clackT = 2 + rand() * 3; if (idle) jig.v += 1.2; }
+  const clack = idle && clackT < 0 ? Math.abs(Math.sin(-clackT / 0.5 * Math.PI * 3)) : 0;
+  jig.y += jig.v * dt;
+  const j = THREE.MathUtils.clamp(jig.y * 0.6 + breath * 0.012, -0.12, 0.12);
+  belly.scale.set(BELLY.sx * (1 + j), BELLY.sy * (1 - j * 1.2), BELLY.sz * (1 + j * 0.8));
+  bellyPivot.position.y = 0.8 - j * 0.02;
+
+  // arms swing opposite to the legs (driven by the actual hip angles)
+  const mv = moving ? 1 : 0, mean = (legs[0].hip.rotation.x + legs[1].hip.rotation.x) / 2, amp = lerp(0.8, 1.2, gait.run);
+  const swingL = (legs[1].hip.rotation.x - mean) * amp, swingR = (legs[0].hip.rotation.x - mean) * amp * 0.6; // tongs arm swings less
+  elbowL.rotation.set(-1.15 * sip - mv * gait.run * 0.5, 0.35 * sip, 0.25 * sip);
+  armL.rotation.set(-0.35 * sip + mv * swingL, 0, -0.25 * sip);
+  const mug = elbowL.userData.mug; mug.rotation.x = -0.9 * sip;
+  armR.rotation.set(Math.sin(t * 0.8) * 0.05 * (1 - mv) - clack * 0.1 + mv * swingR, 0, 0);
+  armR.userData.tongs.children.forEach((c, i) => c.rotation.y = 0.35 + (i ? 1 : -1) * 0.04 * (1 - clack));
+
+  const hp = headPivot.userData;
+  const look = idle ? 1 : 0;
+  headPivot.rotation.set(0.04 + Math.sin(t * 0.6) * 0.03 * look - sip * 0.35 - gait.lean * 0.7, Math.sin(t * 0.33) * 0.25 * look + sip * 0.15 + THREE.MathUtils.clamp(player.yawRate * 0.08, -0.4, 0.4), Math.sin(t * 0.47) * 0.05 * look - gait.bank * 0.5);
+  hp.stache.rotation.z = Math.sin(t * 7) * 0.03 * Math.max(0, Math.sin(t * 0.9));
+  hp.stache.position.y = -0.055 + Math.max(0, Math.sin(t * 0.9)) * Math.sin(t * 7) * 0.002;
+  hp.brows.forEach((b, i) => b.position.y = 0.072 + Math.max(0, Math.sin(t * 3 + i)) * Math.max(0, Math.sin(t * 0.5 + 2)) * 0.015 + sip * 0.012);
+  nextBlink -= dt; if (nextBlink < 0) { blinkT = 0; nextBlink = 2 + rand() * 3; }
+  let lid = 0; if (blinkT >= 0) { blinkT += dt; lid = Math.max(0, 1 - Math.abs(blinkT / 0.07 - 1)); if (blinkT > 0.14) blinkT = -1; }
+  lid = Math.max(lid, sip * 0.9); // eyes close happily while sipping
+  hp.eyes.forEach(e => e.lid.rotation.x = lerp(-0.6, 0.55, lid));
+
+  // ---- Dex: grooves to a beat only he can hear, afro on a spring, keeps an eye on his uncle
+  dexPos.lerpVectors(dexBody.prev, dexBody.pos, alpha);
+  const dexYaw = dexBody.prevYaw + wrapA(dexBody.yaw - dexBody.prevYaw) * alpha;
+  const beat = t * 1.9;                                                         // ~114 BPM
+  const dIdle = !WD.gait.moving && WD.gait.speed < 0.05 && !legsB.some(l => l.swinging);
+  dexGroove = THREE.MathUtils.damp(dexGroove, dIdle ? 1 : 0, 3, dt);
+  WD.hipOffset = -dexGroove * 0.022 * Math.pow(Math.abs(Math.sin(Math.PI * beat)), 2);   // knees bounce on every beat
+  const dm = updateWalker(WD, dt, dexPos, dexYaw);
+  chestB.rotation.set(dexGroove * 0.03 * Math.sin(TAU * beat), dexGroove * 0.12 * Math.sin(Math.PI * beat), dexGroove * 0.05 * Math.sin(Math.PI * beat));
+  const toBobo = Math.hypot(renderPos.x - dexPos.x, renderPos.z - dexPos.z);
+  const lookTarget = controlled !== dexBody && toBobo < 3.2 ? THREE.MathUtils.clamp(wrapA(Math.atan2(renderPos.x - dexPos.x, renderPos.z - dexPos.z) - dexYaw), -0.9, 0.9) : Math.sin(t * 0.4) * 0.3;
+  dexLook = THREE.MathUtils.damp(dexLook, lookTarget, 5, dt);
+  headB.rotation.set(-WD.gait.lean * 0.7 - 0.03 + dexGroove * 0.14 * Math.pow(Math.max(0, Math.sin(TAU * beat)), 2), dexLook - chestB.rotation.y * 0.6, dexGroove * 0.06 * Math.sin(Math.PI * beat) - WD.gait.bank * 0.5);
+  afroJ.v += (-240 * afroJ.y - 7 * afroJ.v) * dt + dexGroove * Math.cos(TAU * beat) * 3.0 * dt;
+  afroJ.y += afroJ.v * dt;
+  const af = THREE.MathUtils.clamp(afroJ.y, -0.15, 0.15);
+  afro.scale.set(AFRO_S.x * (1 + af * 0.5), AFRO_S.y * (1 - af), AFRO_S.z * (1 + af * 0.5)); afro.position.y = AFRO_Y - af * 0.02;
+  const dmv = dm.moving ? 1 : 0, dmean = (legsB[0].hip.rotation.x + legsB[1].hip.rotation.x) / 2, dAmp = lerp(0.8, 1.2, WD.gait.run);
+  armsB.forEach((a, i) => {
+    const swing = (legsB[1 - i].hip.rotation.x - dmean) * dAmp * dmv;
+    const pump = dexGroove * (0.35 + 0.25 * Math.sin(TAU * beat + i * Math.PI));        // elbows pump to the beat
+    a.shoulder.rotation.set(swing - dexGroove * 0.2 * Math.max(0, Math.sin(Math.PI * beat + i * Math.PI)), 0, a.sx * (0.14 + dexGroove * 0.05));
+    a.elbow.rotation.x = -(0.15 + dmv * WD.gait.run * 0.9 + pump);
+  });
+  dexBlink -= dt; if (dexBlink < 0) { dexBlinkT = 0; dexBlink = 1.8 + rand() * 3; }
+  let dLid = 0; if (dexBlinkT >= 0) { dexBlinkT += dt; dLid = Math.max(0, 1 - Math.abs(dexBlinkT / 0.07 - 1)); if (dexBlinkT > 0.14) dexBlinkT = -1; }
+  dexFace.eyes.forEach(e => e.lid.rotation.x = lerp(dexFace.lidRest, 0.55, dLid));
+
+  const flick = 0.8 + 0.15 * noise3(t * 5, 0.5, 0) + 0.08 * noise3(t * 13, 3.1, 0);
+  grillLight.intensity = 1.6 * flick;
+  M.coal.emissiveIntensity = 3.5 * flick;
+
+  const focus = controlled === player ? renderPos : dexPos;
+  camGoal.set(focus.x, focus.y + (controlled === player ? 1.0 : 1.25), focus.z);
+  if (window.__camFocus) camGoal.copy(window.__camFocus);           // dev: look at something else
+  camDelta.subVectors(camGoal, controls.target).multiplyScalar(1 - Math.exp(-6 * dt));
+  controls.target.add(camDelta); camera.position.add(camDelta);
+  controls.update(dt);
+  camera.updateMatrixWorld();
+  sun.position.set(focus.x - 5, 4.2, focus.z - 6); sun.target.position.set(focus.x, 0, focus.z); sun.target.updateMatrixWorld();
+
+  sunWorld.copy(sun.position).sub(sun.target.position).normalize();
+  G.uSunDir.value.copy(sunWorld).transformDirection(camera.matrixWorldInverse);
+  grillLight.getWorldPosition(grillWorld);
+  G.uLampPos.value.copy(grillWorld).applyMatrix4(camera.matrixWorldInverse);
+  G.uLampColor.value.setHex(0xff6a20).multiplyScalar(flick);
+  const fu = fogPass.uniforms;
+  fu.uTime.value = t; fu.uProjInv.value.copy(camera.projectionMatrixInverse); fu.uCamWorld.value.copy(camera.matrixWorld); fu.uCamPos.value.copy(camera.position);
+  fu.uSunDir.value.copy(sunWorld); fu.uGrillPos.value.copy(grillWorld); fu.uGrillColor.value.setHex(0xff6a20).multiplyScalar(flick);
+
+  renderer.shadowMap.needsUpdate = sun.castShadow;
+  renderer.setRenderTarget(sceneRT); renderer.render(scene, camera); renderer.setRenderTarget(null);
+  composer.render(dt);
+  tuneResolution();
+});
+
+function applySize() {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setPixelRatio(renderScale); renderer.setSize(innerWidth, innerHeight);
+  composer.setPixelRatio(renderScale); composer.setSize(innerWidth, innerHeight);
+  reflector.getRenderTarget().setSize(Math.floor(innerWidth * renderScale * 0.4), Math.floor(innerHeight * renderScale * 0.4));
+  sceneRT.dispose(); sceneRT = mkRT(); fogPass.uniforms.tScene.value = sceneRT.texture; fogPass.uniforms.tDepth.value = sceneRT.depthTexture;
+}
+addEventListener('resize', applySize);
+// dynamic resolution: drop the internal resolution when frames are slow, raise it back when there's headroom
+const perf = { last: performance.now(), sum: 0, n: 0 };
+function tuneResolution() {
+  const now = performance.now(), ms = now - perf.last; perf.last = now;
+  if (ms > 250) return;                 // tab was hidden / stalled: ignore
+  perf.sum += ms; perf.n++;
+  if (perf.n < 45) return;
+  const avg = perf.sum / perf.n; perf.sum = 0; perf.n = 0;
+  let next = renderScale;
+  if (avg > 24 && renderScale > 0.55) next = Math.max(0.55, renderScale - 0.15);
+  else if (avg < 18 && renderScale < DPR) next = Math.min(DPR, renderScale + 0.1);
+  if (next !== renderScale) { renderScale = next; applySize(); }
+}
+
+initFeet(WU); initFeet(WD);
+Object.assign(window, { touch, switchCharacter, getControlled: () => controlled, player, legs, gait, dexBody, WD, WU, legsB, headB, keys, props, renderer, scene, camera, controls, fogPass, composer, reflector, sun, getScale: () => renderScale });
+requestAnimationFrame(() => { const l = document.getElementById('loading'); l.style.opacity = 0; setTimeout(() => l.remove(), 700); });
+</script>
+</body>
+</html>
