@@ -1775,7 +1775,10 @@ function solveLeg(W, leg, ankleWorld, footPitch, footYaw) {
   // keep the sole parallel to the ground: cancel thigh + shin + body lean, then add the gait pitch
   leg.ankle.rotation.set((alpha + a1) - (Math.PI - k) - W.gait.lean + footPitch, footYaw, -roll - W.gait.bank);
 }
-function initFeet(W) { W.root.position.copy(W.phys.pos); W.root.rotation.y = W.phys.yaw; W.root.updateMatrixWorld(true); for (const l of W.legs) { homeOf(W, l, l.plant); l.foot.copy(l.plant); l.plantYaw = W.phys.yaw; } }
+const GETUP_T = 0.6, _guQ = new THREE.Quaternion();
+// someone was put down: remember how they were tilted, plant them, and let the walker roll them upright
+function standUp(W, b) { const q = W.root.quaternion.clone(); initFeet(W); W.getUp = { q, t: 0 }; if (b) b.stun = Math.max(b.stun || 0, GETUP_T * 0.8); }
+function initFeet(W) { W.root.position.copy(W.phys.pos); W.root.rotation.set(0, W.phys.yaw, 0); W.root.updateMatrixWorld(true); for (const l of W.legs) { homeOf(W, l, l.plant); l.foot.copy(l.plant); l.plantYaw = W.phys.yaw; } }
 
 function updateWalker(W, dt, renderPos, renderYaw) {
   const p = W.phys, g = W.gait, K = W.K, KL = W.KL, S = W.S, sp = Math.hypot(p.vel.x, p.vel.z), spN = sp / K;
@@ -1804,7 +1807,12 @@ function updateWalker(W, dt, renderPos, renderYaw) {
   g.lean = THREE.MathUtils.damp(g.lean, THREE.MathUtils.clamp(Math.atan2(aF, GRAV) * 0.8 + spN * 0.04, -0.25, 0.3), 8, dt);
   g.bank = THREE.MathUtils.damp(g.bank, THREE.MathUtils.clamp(-Math.atan2(aL, GRAV) * 0.5, -0.18, 0.18), 8, dt);
 
-  W.root.position.copy(renderPos); W.root.rotation.y = renderYaw; W.root.updateMatrixWorld(true);
+  W.root.position.copy(renderPos); W.root.rotation.set(0, renderYaw, 0);    // always upright: no tilt left over from being carried
+  if (W.getUp) {                                                              // dropped: roll from the carried pose back onto the feet
+    W.getUp.t += dt; const e = smooth(0, GETUP_T, W.getUp.t);
+    if (e >= 1) W.getUp = null; else { _guQ.copy(W.root.quaternion); W.root.quaternion.slerpQuaternions(W.getUp.q, _guQ, e); }
+  }
+  W.root.updateMatrixWorld(true);
 
   const lift = lerp(0.07, 0.13, g.run) * K;
   W.legs.forEach((l, i) => {
@@ -2511,7 +2519,7 @@ function release(U, stun) {
   const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
   b.pos.set(P.pos.x + fx * 0.95, 0, P.pos.z + fz * 0.95); b.prev.copy(b.pos); b.vel.set(fx * 1.6, 0, fz * 1.6); b.yaw = P.yaw; b.prevYaw = b.yaw;
   collideStatic(b);
-  if (p.a) { if (!p.a.human) { p.a.state = 'pick'; p.a.timer = 0.3; } initFeet(p.a.W); } else initFeet(WD);
+  if (p.a) { if (!p.a.human) { p.a.state = 'pick'; p.a.timer = 0.3; } standUp(p.a.W, b); } else standUp(WD, b);
   if (stun) { P.stun = 1.2; U.jig.v += 3; if (U.ai) { U.ai.sus.set(b, 2); U.ai.grabCd = 1.6; } }   // that one fought back
 }
 function jailIt(U) {
@@ -2753,7 +2761,7 @@ function netApply() {
     if (!(NET.predicting && U.phys === controlled)) setB(U.phys, ua, ub); U.phys.stun = ub[6];
     const ci = ub[5], cBody = ci >= 0 ? crowd[ci].body : null;
     if (cBody && U.phys.carrying !== cBody) { const root = crowd[ci].root; U.liftPos = root.position.clone(); U.liftQuat = root.quaternion.clone(); }
-    if (!cBody && U.phys.carrying) initFeet(crowd.find(a => a.body === U.phys.carrying)?.W || WD);
+    if (!cBody && U.phys.carrying) { const W = crowd.find(a => a.body === U.phys.carrying)?.W || WD; if (U.phys.carrying.jailed) initFeet(W); else standUp(W); }
     U.phys.carrying = cBody; U.grabT = ub[7];
   }
   const L = S[S.length - 1];
